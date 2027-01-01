@@ -4,7 +4,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { apiFetch } from "./api";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "./router";
-import { Activity, AlertTriangle, ChevronDown, CirclePlus, ClipboardList, Boxes, Download, LogOut, LockKeyhole, Pencil, Search, ShieldCheck, Soup, Trash2, Users, X } from "lucide-react";
+import { Activity, AlertTriangle, ChevronDown, CirclePlus, Boxes, Download, LogOut, LockKeyhole, Pencil, Search, ShieldCheck, Soup, Trash2, Users, X } from "lucide-react";
 import { createClient } from "./supabase";
 import type { Profile } from "./types";
 
@@ -19,6 +19,14 @@ const actionNames: Record<string, string> = { item_created: "Thêm mặt hàng",
 export function InventoryApp({ profile }: { profile: Profile }) {
   const router = useRouter(); const admin = profile.role === "admin";
   const [view, setView] = useState<View>("inventory"); const [items, setItems] = useState<Item[]>([]); const [categories, setCategories] = useState<Category[]>([]); const [users, setUsers] = useState<User[]>([]); const [logs, setLogs] = useState<Log[]>([]);
+  const [logDate, setLogDate] = useState("");
+  const [logName, setLogName] = useState("");
+  const [logRole, setLogRole] = useState("all");
+  const [logAction, setLogAction] = useState("all");
+  const [logPage, setLogPage] = useState(1);
+  const [logTotal, setLogTotal] = useState(0);
+  const [logLoading, setLogLoading] = useState(false);
+  const [logError, setLogError] = useState(false);
   const [lowOnly, setLowOnly] = useState(false);
   const [userQuery, setUserQuery] = useState("");
   const [userRole, setUserRole] = useState("all");
@@ -33,22 +41,39 @@ export function InventoryApp({ profile }: { profile: Profile }) {
       const nextItems = itemsResponse.ok ? await itemsResponse.json() : null;
       const nextCategories = categoriesResponse.ok ? await categoriesResponse.json() : null;
       let nextUsers: User[] | null = null;
-      let nextLogs: Log[] | null = null;
       if (admin) {
-        const [usersResponse, logsResponse] = await Promise.all([apiFetch("/api/users"), apiFetch("/api/logs")]);
+        const usersResponse = await apiFetch("/api/users");
         nextUsers = usersResponse.ok ? await usersResponse.json() : null;
-        nextLogs = logsResponse.ok ? await logsResponse.json() : null;
       }
-      if (!itemsResponse.ok || !categoriesResponse.ok || (admin && (!nextUsers || !nextLogs))) throw new Error("Failed to load inventory");
+      if (!itemsResponse.ok || !categoriesResponse.ok || (admin && !nextUsers)) throw new Error("Failed to load inventory");
       if (cancelled) return;
       if (nextItems) setItems(nextItems);
       if (nextCategories) setCategories(nextCategories);
       if (nextUsers) setUsers(nextUsers);
-      if (nextLogs) setLogs(nextLogs);
     }
     void load().then(() => { if (!cancelled) setLoading(false); }).catch(() => { if (!cancelled) { setLoadError(true); setLoading(false); } });
     return () => { cancelled = true; };
   }, [admin]);
+  useEffect(() => {
+    if (!admin || view !== "activity") return;
+    let cancelled = false;
+    const params = new URLSearchParams({ page: String(logPage) });
+    if (logName.trim()) params.set("name", logName.trim());
+    if (logRole !== "all") params.set("role", logRole);
+    if (logAction !== "all") params.set("action", logAction);
+    if (logDate) {
+      const start = new Date(`${logDate}T00:00:00`);
+      const end = new Date(start); end.setDate(end.getDate() + 1);
+      params.set("start", start.toISOString()); params.set("end", end.toISOString());
+    }
+    setLogLoading(true); setLogError(false);
+    void apiFetch(`/api/logs?${params}`).then(async response => {
+      if (!response.ok) throw new Error("Failed to load logs");
+      const result: { logs: Log[]; total: number } = await response.json();
+      if (!cancelled) { setLogs(result.logs); setLogTotal(result.total); }
+    }).catch(() => { if (!cancelled) setLogError(true); }).finally(() => { if (!cancelled) setLogLoading(false); });
+    return () => { cancelled = true; };
+  }, [admin, view, logPage, logDate, logName, logRole, logAction]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(""), 3200); return () => clearTimeout(timer); }, [toast]);
   const lowItems = items.filter(item => Number(item.quantity) <= Number(item.minimum_quantity));
   const filtered = useMemo(() => items.filter(item => (!lowOnly || Number(item.quantity) <= Number(item.minimum_quantity)) && (categoryFilter === "all" || item.category_id === categoryFilter) && `${item.name} ${item.categories?.name ?? ""}`.toLowerCase().includes(query.toLowerCase())), [items, categoryFilter, query, lowOnly]);
@@ -209,7 +234,20 @@ export function InventoryApp({ profile }: { profile: Profile }) {
             <div className="table-scroll"><table className="users-table"><thead><tr><th>NHÂN VIÊN</th><th>TÀI KHOẢN</th><th>SỐ ĐIỆN THOẠI</th><th>VAI TRÒ</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>{filteredUsers.map(user => <tr key={user.id}><td><div className="person-cell"><span className="avatar pale">{user.full_name.slice(0, 1)}</span><b>{user.full_name}</b></div></td><td>{user.username}</td><td>{user.phone}</td><td><span className="role-pill">{user.role === "admin" ? "Quản lý" : "Nhân viên"}</span></td><td><span className={`active-pill ${user.active ? "" : "inactive"}`}><i />{user.active ? "Đang hoạt động" : "Đã khóa"}</span></td><td><div className="row-actions"><button title="Chỉnh sửa" aria-label={`Chỉnh sửa ${user.full_name}`} className="icon-button" onClick={() => { setEditing(user); setModal("user"); }}><Pencil size={15} /></button><button title={user.active ? "Khóa tài khoản" : "Mở khóa tài khoản"} aria-label={user.active ? `Khóa ${user.full_name}` : `Mở khóa ${user.full_name}`} className="icon-button" onClick={() => void toggleUserActive(user)}><LockKeyhole size={15} /></button></div></td></tr>)}{filteredUsers.length === 0 && <tr><td colSpan={6} className="empty-cell">Không có tài khoản phù hợp.</td></tr>}</tbody></table></div>
           </section>
         </>}
-        {view === "activity" && admin && <><div className="page-heading"><div><p className="eyebrow">THEO DÕI THAO TÁC</p><h1>Nhật ký hoạt động</h1></div></div><section className="data-panel"><div className="panel-toolbar"><div><h2>Hoạt động gần đây</h2><p>Tối đa 100 thao tác gần nhất</p></div><ClipboardList className="toolbar-symbol" size={21} /></div><div className="log-list">{logs.map(log => <div className="log-row" key={log.id}><span className={`log-icon ${log.action.includes("stock") ? "stock" : log.action.includes("user") ? "user" : "item"}`}>{log.action.includes("user") ? <Users size={16} /> : log.action.includes("stock") ? <Boxes size={16} /> : <Activity size={16} />}</span><div className="log-copy"><b>{actionNames[log.action] ?? log.action}</b><span>{log.item_name ? `${log.item_name} · ` : ""}{log.actor_name} <em>{log.actor_role === "admin" ? "Quản lý" : "Nhân viên"}</em></span></div><time>{new Date(log.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></div>)}{logs.length === 0 && <div className="empty-cell">Chưa có thao tác nào được ghi nhận.</div>}</div></section></>}
+        {view === "activity" && admin && <>
+          <div className="page-heading"><h1>Nhật ký hoạt động</h1></div>
+          <section className="data-panel">
+            <div className="panel-toolbar"><h2>Hoạt động gần đây</h2></div>
+            <div className="log-controls">
+              <label>Ngày<input type="date" value={logDate} onChange={e => { setLogDate(e.target.value); setLogPage(1); }} /></label>
+              <label>Tên người dùng<input type="search" value={logName} placeholder="Tìm theo tên" onChange={e => { setLogName(e.target.value); setLogPage(1); }} /></label>
+              <label>Vai trò<select value={logRole} onChange={e => { setLogRole(e.target.value); setLogPage(1); }}><option value="all">Tất cả vai trò</option><option value="admin">Quản lý</option><option value="employee">Nhân viên</option></select></label>
+              <label>Loại hoạt động<select value={logAction} onChange={e => { setLogAction(e.target.value); setLogPage(1); }}><option value="all">Tất cả hoạt động</option>{Object.entries(actionNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+            </div>
+            <nav className="log-pagination" aria-label="Phân trang nhật ký"><button className="secondary-button" disabled={logPage <= 1 || logLoading} onClick={() => setLogPage(page => page - 1)}>Trước</button><span>Trang {logPage} / {Math.max(1, Math.ceil(logTotal / 20))}</span><button className="secondary-button" disabled={logPage >= Math.ceil(logTotal / 20) || logLoading} onClick={() => setLogPage(page => page + 1)}>Tiếp</button></nav>
+            <div className="log-list">{logLoading ? <div className="empty-cell">Đang tải nhật ký…</div> : logError ? <div className="empty-cell" role="alert">Không thể tải nhật ký. Vui lòng thử lại.</div> : logs.length === 0 ? <div className="empty-cell">Không có hoạt động phù hợp.</div> : logs.map(log => <div className="log-row" key={log.id}><span className={`log-icon ${log.action.includes("stock") ? "stock" : log.action.includes("user") ? "user" : "item"}`}>{log.action.includes("user") ? <Users size={16} /> : log.action.includes("stock") ? <Boxes size={16} /> : <Activity size={16} />}</span><div className="log-copy"><b>{actionNames[log.action] ?? log.action}</b><span>{log.item_name ? `${log.item_name} · ` : ""}{log.actor_name} · <em>{log.actor_role === "admin" ? "Quản lý" : "Nhân viên"}</em></span></div><time>{new Date(log.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></div>)}</div>
+          </section>
+        </>}
       </div>
     </main>
     {modal === "report" && <div className="modal-backdrop report-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="report-title"><div className="modal-head"><h2 id="report-title">Xuất báo cáo tồn kho</h2><button className="close-button" aria-label="Đóng" onClick={() => setModal(null)}><X size={19} /></button></div><div className="report-format"><span>Định dạng</span><label><input type="radio" name="report-format" checked={reportFormat === "image"} onChange={() => setReportFormat("image")} /> Ảnh phiếu (PNG)</label><label><input type="radio" name="report-format" checked={reportFormat === "csv"} onChange={() => setReportFormat("csv")} /> Bảng tính (CSV)</label></div><div className="report-options"><button className="secondary-button" onClick={() => exportReport("all")}>Tất cả mặt hàng</button><button className="secondary-button" onClick={() => exportReport("in-stock")}>Mặt hàng đủ hàng</button><button className="secondary-button" onClick={() => exportReport("low")}>Mặt hàng sắp hết</button></div></section></div>}
