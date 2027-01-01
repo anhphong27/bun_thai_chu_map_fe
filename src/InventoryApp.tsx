@@ -5,7 +5,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { apiFetch } from "./api";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "./router";
-import { Activity, AlertTriangle, ChevronDown, CirclePlus, Boxes, Download, LogOut, LockKeyhole, Pencil, Search, ShieldCheck, Soup, Trash2, Users, X } from "lucide-react";
+import { Activity, AlertTriangle, ChevronDown, CirclePlus, Boxes, Download, LogOut, LockKeyhole, Pencil, Search, ShieldCheck, Soup, Trash2, Users, WalletCards, X } from "lucide-react";
 import { createClient } from "./supabase";
 import type { Profile } from "./types";
 
@@ -239,7 +239,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
       <div className="sidebar-brand"><span className="brand-mark small"><Soup size={21} /></span><div><b>Bún Thái</b><small>QUẢN LÝ CỬA HÀNG</small></div></div>
       <div className="nav-label">TỔNG QUAN</div>
       <button className={`nav-item ${view === "inventory" ? "active" : ""}`} onClick={() => setView("inventory")}><Boxes size={17} />Tồn kho{lowItems.length > 0 && <span className="nav-count">{lowItems.length}</span>}</button>
-      {admin && <><button className={`nav-item ${view === "expenses" ? "active" : ""}`} onClick={() => setView("expenses")}>₫ &nbsp; Chi phí</button><div className="nav-label nav-spaced">QUẢN TRỊ</div><button className={`nav-item ${view === "users" ? "active" : ""}`} onClick={() => setView("users")}><Users size={17} />Tài khoản</button><button className={`nav-item ${view === "activity" ? "active" : ""}`} onClick={() => setView("activity")}><Activity size={17} />Nhật ký hoạt động</button></>}
+      {admin && <><button className={`nav-item ${view === "expenses" ? "active" : ""}`} onClick={() => setView("expenses")}><WalletCards size={17} />Chi phí</button><div className="nav-label nav-spaced">QUẢN TRỊ</div><button className={`nav-item ${view === "users" ? "active" : ""}`} onClick={() => setView("users")}><Users size={17} />Tài khoản</button><button className={`nav-item ${view === "activity" ? "active" : ""}`} onClick={() => setView("activity")}><Activity size={17} />Nhật ký hoạt động</button></>}
       <div className="sidebar-bottom"><div className="account-chip"><span className="avatar">{profile.full_name.slice(0, 1).toUpperCase()}</span><div className="account-copy"><b>{profile.full_name}</b><small>{admin ? "Quản lý" : "Nhân viên"}</small></div><ChevronDown size={15} /></div></div>
     </aside>
     <main className="main-content">

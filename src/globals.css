@@ -66,3 +66,35 @@
 
 @media(max-width:700px){.inventory-filters>button{grid-column:1/-1}}
 .expense-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:18px}.expense-filters label{display:grid;gap:6px;font-size:12px;font-weight:600}.expense-filters input{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:var(--surface);color:var(--ink)}.expense-total{display:flex;justify-content:space-between;gap:15px;padding:24px;margin-bottom:14px;background:var(--surface);border-radius:20px;font-size:16px}.expense-total strong{font-size:24px}.expense-overview{display:flex;align-items:center;gap:45px;padding:30px;margin-bottom:16px}.expense-chart{width:200px;height:200px;border-radius:50%;display:grid;place-items:center;flex:none}.expense-chart div{width:130px;height:130px;border-radius:50%;display:grid;place-items:center;background:var(--surface);font-size:12px;text-align:center}.expense-breakdown{flex:1;min-width:0}.expense-breakdown button{display:flex;justify-content:space-between;gap:12px;width:100%;padding:12px 0;border:0;background:transparent;color:var(--ink);text-align:left}.expense-breakdown span{display:flex;align-items:center;gap:8px}.expense-breakdown i{width:12px;height:12px;border-radius:3px;flex:none}.expense-entry,.expense-category{display:flex;justify-content:space-between;gap:15px;padding:16px 25px;border-top:1px solid var(--line)}.expense-entry p{margin:6px 0;color:var(--secondary);font-size:12px}.expense-entry a{font-size:12px}.expense-entry-right{text-align:right;white-space:nowrap}.expense-entry button,.expense-category button{border:0;background:transparent;color:var(--secondary);padding:10px}.expense-empty{padding:0 25px 24px;color:var(--secondary)}.expense-error{padding:12px;background:#fbece1;color:#963b08;border-radius:12px;margin-bottom:15px}.expense-category{padding:12px 0}.expense-list{margin-bottom:20px}@media(max-width:700px){.expense-overview{flex-direction:column;gap:16px;padding:24px}.expense-breakdown{width:100%}.expense-filters .toolbar-actions{width:100%;overflow:auto}.expense-filters label{flex:1;min-width:130px}.expense-total strong{font-size:19px}.expense-entry{padding:16px}.expense-entry-right{font-size:13px}}
+
+/* Expense controls remain easy to reach and read on a phone. */
+.expense-filter-title{width:100%;font-size:12px;font-weight:700;color:var(--secondary)}
+.expense-periods button[aria-pressed="true"]{background:var(--dark);color:var(--surface);border-color:var(--dark)}
+.expense-entry a,.expense-entry-right button{display:inline-flex;align-items:center;gap:5px;min-height:44px}
+.expense-entry a{font-weight:600}
+.expense-breakdown button{min-height:48px;align-items:center}
+.expense-breakdown button b{text-align:right}
+@media(max-width:700px){
+ .expense-heading{padding-right:0}
+ .expense-heading>.toolbar-actions{justify-content:flex-end}
+ .expense-heading .expense-categories-button{flex:0 0 auto}
+ .expense-heading .expense-add-button{position:fixed;z-index:3;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));min-height:52px;padding:0 20px;box-shadow:0 6px 24px #0003}
+ .expense-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:16px;background:var(--surface);border-radius:20px}
+ .expense-filter-title,.expense-filters .expense-periods{grid-column:1/-1}
+ .expense-filters .expense-periods{display:grid;grid-template-columns:1fr 1fr;overflow:visible}
+ .expense-filters label{min-width:0;flex:none;font-size:12px}
+ .expense-filters input{width:100%;min-width:0;font-size:16px}
+ .expense-total{align-items:center;padding:20px}
+ .expense-overview{gap:14px}
+ .expense-breakdown button{font-size:13px}
+ .expense-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px}
+ .expense-entry>div:first-child{min-width:0;overflow-wrap:anywhere}
+ .expense-entry p{font-size:13px;line-height:1.5}
+ .expense-entry-right{white-space:normal}
+ .expense-entry-right>strong{display:block;white-space:nowrap}
+ .expense-entry-right>div{display:flex;justify-content:flex-end}
+ .expense-entry-right button{padding:8px;min-width:44px;font-size:12px}
+ .expense-list{margin-bottom:86px}
+ .expense-category button{min-height:44px;min-width:44px}
+}
+@media(max-width:360px){.expense-entry{grid-template-columns:1fr}.expense-entry-right{display:flex;align-items:center;justify-content:space-between;text-align:left}.expense-entry-right>div{justify-content:flex-end}}
