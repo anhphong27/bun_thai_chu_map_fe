@@ -52,7 +52,7 @@ function logDetails(log: Log): string[] {
 
 export function InventoryApp({ profile }: { profile: Profile }) {
   const router = useRouter(); const admin = profile.role === "admin";
-  const [view, setView] = useState<View>("inventory"); const [items, setItems] = useState<Item[]>([]); const [categories, setCategories] = useState<Category[]>([]); const [users, setUsers] = useState<User[]>([]); const [logs, setLogs] = useState<Log[]>([]);
+  const [view, setView] = useState<View>(admin ? "expenses" : "inventory"); const [items, setItems] = useState<Item[]>([]); const [categories, setCategories] = useState<Category[]>([]); const [users, setUsers] = useState<User[]>([]); const [logs, setLogs] = useState<Log[]>([]);
   const [logDate, setLogDate] = useState("");
   const [logName, setLogName] = useState("");
   const [logRole, setLogRole] = useState("all");
@@ -238,8 +238,9 @@ export function InventoryApp({ profile }: { profile: Profile }) {
     <aside className="sidebar">
       <div className="sidebar-brand"><span className="brand-mark small"><Soup size={21} /></span><div><b>Bún Thái</b><small>QUẢN LÝ CỬA HÀNG</small></div></div>
       <div className="nav-label">TỔNG QUAN</div>
+      {admin && <button className={`nav-item ${view === "expenses" ? "active" : ""}`} onClick={() => setView("expenses")}><WalletCards size={17} />Chi phí</button>}
       <button className={`nav-item ${view === "inventory" ? "active" : ""}`} onClick={() => setView("inventory")}><Boxes size={17} />Tồn kho{lowItems.length > 0 && <span className="nav-count">{lowItems.length}</span>}</button>
-      {admin && <><button className={`nav-item ${view === "expenses" ? "active" : ""}`} onClick={() => setView("expenses")}><WalletCards size={17} />Chi phí</button><div className="nav-label nav-spaced">QUẢN TRỊ</div><button className={`nav-item ${view === "users" ? "active" : ""}`} onClick={() => setView("users")}><Users size={17} />Tài khoản</button><button className={`nav-item ${view === "activity" ? "active" : ""}`} onClick={() => setView("activity")}><Activity size={17} />Nhật ký hoạt động</button></>}
+      {admin && <><div className="nav-label nav-spaced">QUẢN TRỊ</div><button className={`nav-item ${view === "users" ? "active" : ""}`} onClick={() => setView("users")}><Users size={17} />Tài khoản</button><button className={`nav-item ${view === "activity" ? "active" : ""}`} onClick={() => setView("activity")}><Activity size={17} />Nhật ký hoạt động</button></>}
       <div className="sidebar-bottom"><div className="account-chip"><span className="avatar">{profile.full_name.slice(0, 1).toUpperCase()}</span><div className="account-copy"><b>{profile.full_name}</b><small>{admin ? "Quản lý" : "Nhân viên"}</small></div><ChevronDown size={15} /></div></div>
     </aside>
     <main className="main-content">

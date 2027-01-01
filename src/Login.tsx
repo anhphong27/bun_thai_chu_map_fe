@@ -20,7 +20,7 @@ export default function LoginPage() {
     });
     setLoading(false);
     if (authError) { setError("Tài khoản hoặc mật khẩu chưa đúng, hoặc tài khoản đã bị khóa."); return; }
-    router.replace("/inventory"); router.refresh();
+    router.replace("/"); router.refresh();
   }
   return <main className="login-shell">
     <section className="login-card">
