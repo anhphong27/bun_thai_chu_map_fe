@@ -16,6 +16,19 @@ type View = "inventory" | "users" | "activity";
 const money = new Intl.NumberFormat("vi-VN");
 const actionNames: Record<string, string> = { item_created: "Thêm mặt hàng", item_updated: "Sửa thông tin mặt hàng", item_deleted: "Xóa mặt hàng", stock_updated: "Cập nhật tồn kho", category_created: "Tạo danh mục", category_updated: "Sửa danh mục", category_deleted: "Xóa danh mục", user_created: "Tạo tài khoản", user_updated: "Cập nhật tài khoản", user_disabled: "Khóa tài khoản" };
 
+
+function accountLogTarget(log: Log): string | null {
+  if (log.action !== "user_created" && log.action !== "user_disabled") return null;
+  const source = log.action === "user_created" ? log.details : log.details?.before;
+  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
+  const target = source as Record<string, unknown>;
+  const name = typeof target.full_name === "string" ? target.full_name.trim() : "";
+  const username = typeof target.username === "string" ? target.username.trim() : "";
+  if (!name && !username) return null;
+  const role = target.role === "admin" ? "Quản lý" : target.role === "employee" ? "Nhân viên" : "";
+  return [role, name || username, name && username ? `(${username})` : ""].filter(Boolean).join(" ");
+}
+
 export function InventoryApp({ profile }: { profile: Profile }) {
   const router = useRouter(); const admin = profile.role === "admin";
   const [view, setView] = useState<View>("inventory"); const [items, setItems] = useState<Item[]>([]); const [categories, setCategories] = useState<Category[]>([]); const [users, setUsers] = useState<User[]>([]); const [logs, setLogs] = useState<Log[]>([]);
@@ -245,7 +258,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
               <label>Loại hoạt động<select value={logAction} onChange={e => { setLogAction(e.target.value); setLogPage(1); }}><option value="all">Tất cả hoạt động</option>{Object.entries(actionNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             </div>
             <nav className="log-pagination" aria-label="Phân trang nhật ký"><button className="secondary-button" disabled={logPage <= 1 || logLoading} onClick={() => setLogPage(page => page - 1)}>Trước</button><span>Trang {logPage} / {Math.max(1, Math.ceil(logTotal / 20))}</span><button className="secondary-button" disabled={logPage >= Math.ceil(logTotal / 20) || logLoading} onClick={() => setLogPage(page => page + 1)}>Tiếp</button></nav>
-            <div className="log-list">{logLoading ? <div className="empty-cell">Đang tải nhật ký…</div> : logError ? <div className="empty-cell" role="alert">Không thể tải nhật ký. Vui lòng thử lại.</div> : logs.length === 0 ? <div className="empty-cell">Không có hoạt động phù hợp.</div> : logs.map(log => <div className="log-row" key={log.id}><span className={`log-icon ${log.action.includes("stock") ? "stock" : log.action.includes("user") ? "user" : "item"}`}>{log.action.includes("user") ? <Users size={16} /> : log.action.includes("stock") ? <Boxes size={16} /> : <Activity size={16} />}</span><div className="log-copy"><b>{actionNames[log.action] ?? log.action}</b><span>{log.item_name ? `${log.item_name} · ` : ""}<em>{log.actor_role === "admin" ? "Quản lý" : "Nhân viên"}</em> · {log.actor_name}</span></div><time>{new Date(log.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></div>)}</div>
+            <div className="log-list">{logLoading ? <div className="empty-cell">Đang tải nhật ký…</div> : logError ? <div className="empty-cell" role="alert">Không thể tải nhật ký. Vui lòng thử lại.</div> : logs.length === 0 ? <div className="empty-cell">Không có hoạt động phù hợp.</div> : logs.map(log => <div className="log-row" key={log.id}><span className={`log-icon ${log.action.includes("stock") ? "stock" : log.action.includes("user") ? "user" : "item"}`}>{log.action.includes("user") ? <Users size={16} /> : log.action.includes("stock") ? <Boxes size={16} /> : <Activity size={16} />}</span><div className="log-copy"><b>{actionNames[log.action] ?? log.action}</b>{accountLogTarget(log) && <span>Đối tượng: {accountLogTarget(log)}</span>}<span>{log.item_name ? `${log.item_name} · ` : ""}<em>{log.actor_role === "admin" ? "Quản lý" : "Nhân viên"}</em> · {log.actor_name}</span></div><time>{new Date(log.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></div>)}</div>
           </section>
         </>}
       </div>
