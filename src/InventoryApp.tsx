@@ -1,5 +1,6 @@
 
 
+import { Expenses } from "./Expenses";
 import { ThemeToggle } from "./ThemeToggle";
 import { apiFetch } from "./api";
 import { useEffect, useMemo, useState } from "react";
@@ -12,7 +13,7 @@ type Item = { id: string; name: string; category_id: string | null; unit: string
 type Category = { id: string; name: string };
 type User = { id: string; username: string; full_name: string; phone: string; role: "admin" | "employee"; active: boolean };
 type Log = { id: number; actor_name: string; actor_role: string; action: string; item_name: string | null; details: Record<string, unknown>; created_at: string };
-type View = "inventory" | "users" | "activity";
+type View = "inventory" | "users" | "activity" | "expenses";
 const money = new Intl.NumberFormat("vi-VN");
 const actionNames: Record<string, string> = { item_created: "Thêm mặt hàng", item_updated: "Sửa thông tin mặt hàng", item_deleted: "Xóa mặt hàng", stock_updated: "Cập nhật tồn kho", category_created: "Tạo danh mục", category_updated: "Sửa danh mục", category_deleted: "Xóa danh mục", user_created: "Tạo tài khoản", user_updated: "Cập nhật tài khoản", user_disabled: "Khóa tài khoản" };
 
@@ -238,12 +239,13 @@ export function InventoryApp({ profile }: { profile: Profile }) {
       <div className="sidebar-brand"><span className="brand-mark small"><Soup size={21} /></span><div><b>Bún Thái</b><small>QUẢN LÝ CỬA HÀNG</small></div></div>
       <div className="nav-label">TỔNG QUAN</div>
       <button className={`nav-item ${view === "inventory" ? "active" : ""}`} onClick={() => setView("inventory")}><Boxes size={17} />Tồn kho{lowItems.length > 0 && <span className="nav-count">{lowItems.length}</span>}</button>
-      {admin && <><div className="nav-label nav-spaced">QUẢN TRỊ</div><button className={`nav-item ${view === "users" ? "active" : ""}`} onClick={() => setView("users")}><Users size={17} />Tài khoản</button><button className={`nav-item ${view === "activity" ? "active" : ""}`} onClick={() => setView("activity")}><Activity size={17} />Nhật ký hoạt động</button></>}
+      {admin && <><button className={`nav-item ${view === "expenses" ? "active" : ""}`} onClick={() => setView("expenses")}>₫ &nbsp; Chi phí</button><div className="nav-label nav-spaced">QUẢN TRỊ</div><button className={`nav-item ${view === "users" ? "active" : ""}`} onClick={() => setView("users")}><Users size={17} />Tài khoản</button><button className={`nav-item ${view === "activity" ? "active" : ""}`} onClick={() => setView("activity")}><Activity size={17} />Nhật ký hoạt động</button></>}
       <div className="sidebar-bottom"><div className="account-chip"><span className="avatar">{profile.full_name.slice(0, 1).toUpperCase()}</span><div className="account-copy"><b>{profile.full_name}</b><small>{admin ? "Quản lý" : "Nhân viên"}</small></div><ChevronDown size={15} /></div></div>
     </aside>
     <main className="main-content">
-      <header className="topbar"><div className="breadcrumb">Bún Thái <span>/</span> {view === "inventory" ? "Tồn kho" : view === "users" ? "Tài khoản" : "Nhật ký hoạt động"}</div><div className="topbar-right"><ThemeToggle /><div className="top-status"><span className="status-dot" />Một chi nhánh</div><button className="top-logout" onClick={logout}><LogOut size={15} />Đăng xuất</button></div></header>
+      <header className="topbar"><div className="breadcrumb">Bún Thái <span>/</span> {view === "inventory" ? "Tồn kho" : view === "users" ? "Tài khoản" : view === "expenses" ? "Chi phí" : "Nhật ký hoạt động"}</div><div className="topbar-right"><ThemeToggle /><div className="top-status"><span className="status-dot" />Một chi nhánh</div><button className="top-logout" onClick={logout}><LogOut size={15} />Đăng xuất</button></div></header>
       <div className="page-wrap">
+        {view === "expenses" && admin && <Expenses />}
         {view === "inventory" && <>
           <div className="page-heading"><div><h1>Quản lý tồn kho</h1></div><div className="toolbar-actions"><button className="secondary-button" onClick={() => setModal("report")}><Download size={16} />Xuất báo cáo</button>{admin && <button className="primary-button" onClick={() => openItem()}><CirclePlus size={17} />Thêm mặt hàng</button>}</div></div>
           {(lowItems.length > 0 || lowOnly) && <button type="button" className="warning-banner" aria-pressed={lowOnly} onClick={() => { setLowOnly(current => !current); setCategoryFilter("all"); setQuery(""); }}><AlertTriangle size={22} /><span><b>{lowItems.length} mặt hàng sắp hết</b><small>{lowOnly ? "Đang xem hàng sắp hết · Nhấn để xem tất cả" : "Nhấn để xem và cập nhật ngay"}</small></span></button>}
