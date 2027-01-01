@@ -8,7 +8,7 @@ import "./globals.css";
 function App() {
  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
  useEffect(() => { apiFetch("/api/me").then(async response => setProfile(response.ok ? await response.json() : null)).catch(() => setProfile(null)); }, []);
- if (profile === undefined) return <p>Đang tải…</p>;
+ if (profile === undefined) return <main className="loading-state" role="status">Đang tải…</main>;
  return profile ? <InventoryApp profile={profile} /> : <Login />;
 }
 createRoot(document.getElementById("root")!).render(<React.StrictMode><App /></React.StrictMode>);
