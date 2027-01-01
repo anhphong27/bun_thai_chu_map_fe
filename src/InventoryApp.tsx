@@ -20,6 +20,9 @@ export function InventoryApp({ profile }: { profile: Profile }) {
   const router = useRouter(); const admin = profile.role === "admin";
   const [view, setView] = useState<View>("inventory"); const [items, setItems] = useState<Item[]>([]); const [categories, setCategories] = useState<Category[]>([]); const [users, setUsers] = useState<User[]>([]); const [logs, setLogs] = useState<Log[]>([]);
   const [lowOnly, setLowOnly] = useState(false);
+  const [userQuery, setUserQuery] = useState("");
+  const [userRole, setUserRole] = useState("all");
+  const [userStatus, setUserStatus] = useState("all");
   const [query, setQuery] = useState(""); const [categoryFilter, setCategoryFilter] = useState("all"); const [modal, setModal] = useState<"item" | "user" | "category" | "report" | null>(null); const [editing, setEditing] = useState<Item | User | null>(null); const [toast, setToast] = useState(""); const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -49,6 +52,11 @@ export function InventoryApp({ profile }: { profile: Profile }) {
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(""), 3200); return () => clearTimeout(timer); }, [toast]);
   const lowItems = items.filter(item => Number(item.quantity) <= Number(item.minimum_quantity));
   const filtered = useMemo(() => items.filter(item => (!lowOnly || Number(item.quantity) <= Number(item.minimum_quantity)) && (categoryFilter === "all" || item.category_id === categoryFilter) && `${item.name} ${item.categories?.name ?? ""}`.toLowerCase().includes(query.toLowerCase())), [items, categoryFilter, query, lowOnly]);
+  const filteredUsers = useMemo(() => users.filter(user =>
+    user.full_name.toLocaleLowerCase("vi").includes(userQuery.trim().toLocaleLowerCase("vi")) &&
+    (userRole === "all" || user.role === userRole) &&
+    (userStatus === "all" || user.active === (userStatus === "active"))
+  ), [users, userQuery, userRole, userStatus]);
   const [reportFormat, setReportFormat] = useState<"csv" | "image">("image");
   async function exportReport(reportFilter: "all" | "in-stock" | "low") {
     setModal(null);
@@ -189,16 +197,16 @@ export function InventoryApp({ profile }: { profile: Profile }) {
         {view === "users" && admin && <>
           <div className="page-heading"><div><h1>Tài khoản nhân viên</h1></div><button className="primary-button" onClick={() => { setEditing(null); setModal("user"); }}><CirclePlus size={17} />Tạo tài khoản</button></div>
           <section className="data-panel">
-            <div className="panel-toolbar"><div><h2>Thành viên cửa hàng</h2><p>{users.length} tài khoản</p></div></div>
+            <div className="panel-toolbar"><div><h2>Thành viên cửa hàng</h2><p>{filteredUsers.length} tài khoản</p></div><div className="toolbar-actions"><label className="searchbox"><Search size={16} /><input value={userQuery} onChange={e => setUserQuery(e.target.value)} aria-label="Tìm theo tên" placeholder="Tìm theo tên…" /></label><select aria-label="Lọc theo vai trò" value={userRole} onChange={e => setUserRole(e.target.value)}><option value="all">Tất cả vai trò</option><option value="admin">Quản trị viên</option><option value="employee">Nhân viên</option></select><select aria-label="Lọc theo trạng thái" value={userStatus} onChange={e => setUserStatus(e.target.value)}><option value="all">Tất cả trạng thái</option><option value="active">Đang hoạt động</option><option value="inactive">Đã khóa</option></select></div></div>
             <div className="mobile-user-list">
-              {users.map(user => <article className="mobile-user-card" key={user.id}>
+              {filteredUsers.map(user => <article className="mobile-user-card" key={user.id}>
                 <div className="mobile-user-heading"><span className="avatar pale">{user.full_name.slice(0, 1)}</span><div><h3>{user.full_name}</h3><span>{user.username}</span></div><span className={`active-pill ${user.active ? "" : "inactive"}`}><i />{user.active ? "Đang hoạt động" : "Đã khóa"}</span></div>
                 <div className="mobile-user-details"><div><span>Số điện thoại</span><b>{user.phone}</b></div><div><span>Vai trò</span><b>{user.role === "admin" ? "Quản trị viên" : "Nhân viên"}</b></div></div>
                 <div className="mobile-item-actions"><button className="secondary-button" onClick={() => { setEditing(user); setModal("user"); }}><Pencil size={15} />Chỉnh sửa</button><button className="mobile-user-toggle" onClick={() => void toggleUserActive(user)}><LockKeyhole size={15} />{user.active ? "Khóa tài khoản" : "Mở khóa"}</button></div>
               </article>)}
-              {users.length === 0 && <div className="mobile-empty">Chưa có tài khoản nhân viên.</div>}
+              {filteredUsers.length === 0 && <div className="mobile-empty">Không có tài khoản phù hợp.</div>}
             </div>
-            <div className="table-scroll"><table className="users-table"><thead><tr><th>NHÂN VIÊN</th><th>TÀI KHOẢN</th><th>SỐ ĐIỆN THOẠI</th><th>VAI TRÒ</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>{users.map(user => <tr key={user.id}><td><div className="person-cell"><span className="avatar pale">{user.full_name.slice(0, 1)}</span><b>{user.full_name}</b></div></td><td>{user.username}</td><td>{user.phone}</td><td><span className="role-pill">{user.role === "admin" ? "Quản trị viên" : "Nhân viên"}</span></td><td><span className={`active-pill ${user.active ? "" : "inactive"}`}><i />{user.active ? "Đang hoạt động" : "Đã khóa"}</span></td><td><div className="row-actions"><button title="Chỉnh sửa" aria-label={`Chỉnh sửa ${user.full_name}`} className="icon-button" onClick={() => { setEditing(user); setModal("user"); }}><Pencil size={15} /></button><button title={user.active ? "Khóa tài khoản" : "Mở khóa tài khoản"} aria-label={user.active ? `Khóa ${user.full_name}` : `Mở khóa ${user.full_name}`} className="icon-button" onClick={() => void toggleUserActive(user)}><LockKeyhole size={15} /></button></div></td></tr>)}</tbody></table></div>
+            <div className="table-scroll"><table className="users-table"><thead><tr><th>NHÂN VIÊN</th><th>TÀI KHOẢN</th><th>SỐ ĐIỆN THOẠI</th><th>VAI TRÒ</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>{filteredUsers.map(user => <tr key={user.id}><td><div className="person-cell"><span className="avatar pale">{user.full_name.slice(0, 1)}</span><b>{user.full_name}</b></div></td><td>{user.username}</td><td>{user.phone}</td><td><span className="role-pill">{user.role === "admin" ? "Quản trị viên" : "Nhân viên"}</span></td><td><span className={`active-pill ${user.active ? "" : "inactive"}`}><i />{user.active ? "Đang hoạt động" : "Đã khóa"}</span></td><td><div className="row-actions"><button title="Chỉnh sửa" aria-label={`Chỉnh sửa ${user.full_name}`} className="icon-button" onClick={() => { setEditing(user); setModal("user"); }}><Pencil size={15} /></button><button title={user.active ? "Khóa tài khoản" : "Mở khóa tài khoản"} aria-label={user.active ? `Khóa ${user.full_name}` : `Mở khóa ${user.full_name}`} className="icon-button" onClick={() => void toggleUserActive(user)}><LockKeyhole size={15} /></button></div></td></tr>)}{filteredUsers.length === 0 && <tr><td colSpan={6} className="empty-cell">Không có tài khoản phù hợp.</td></tr>}</tbody></table></div>
           </section>
         </>}
         {view === "activity" && admin && <><div className="page-heading"><div><p className="eyebrow">THEO DÕI THAO TÁC</p><h1>Nhật ký hoạt động</h1></div></div><section className="data-panel"><div className="panel-toolbar"><div><h2>Hoạt động gần đây</h2><p>Tối đa 100 thao tác gần nhất</p></div><ClipboardList className="toolbar-symbol" size={21} /></div><div className="log-list">{logs.map(log => <div className="log-row" key={log.id}><span className={`log-icon ${log.action.includes("stock") ? "stock" : log.action.includes("user") ? "user" : "item"}`}>{log.action.includes("user") ? <Users size={16} /> : log.action.includes("stock") ? <Boxes size={16} /> : <Activity size={16} />}</span><div className="log-copy"><b>{actionNames[log.action] ?? log.action}</b><span>{log.item_name ? `${log.item_name} · ` : ""}{log.actor_name} <em>{log.actor_role === "admin" ? "Quản trị viên" : "Nhân viên"}</em></span></div><time>{new Date(log.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></div>)}{logs.length === 0 && <div className="empty-cell">Chưa có thao tác nào được ghi nhận.</div>}</div></section></>}
