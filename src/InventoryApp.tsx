@@ -73,7 +73,8 @@ export function InventoryApp({ profile }: { profile: Profile }) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `bao-cao-ton-kho-${new Date().toISOString().slice(0, 10)}.csv`;
+    const suffix = reportFilter === "low" ? "_sap_het" : reportFilter === "in-stock" ? "_du_hang" : "";
+    link.download = `bao-cao-ton-kho-${new Date().toISOString().slice(0, 10)}${suffix}.csv`;
     document.body.append(link);
     link.click();
     link.remove();
