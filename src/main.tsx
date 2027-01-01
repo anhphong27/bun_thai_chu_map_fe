@@ -5,6 +5,8 @@ import { InventoryApp } from "./InventoryApp";
 import { apiFetch } from "./api";
 import type { Profile } from "./types";
 import "./globals.css";
+import { initialTheme } from "./ThemeToggle";
+document.documentElement.dataset.theme = initialTheme();
 function App() {
  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
  useEffect(() => { apiFetch("/api/me").then(async response => setProfile(response.ok ? await response.json() : null)).catch(() => setProfile(null)); }, []);

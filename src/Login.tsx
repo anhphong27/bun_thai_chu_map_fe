@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "./router";
+import { ThemeToggle } from "./ThemeToggle";
 import { Soup } from "lucide-react";
 import { createClient } from "./supabase";
 
@@ -23,6 +24,7 @@ export default function LoginPage() {
   }
   return <main className="login-shell">
     <section className="login-card">
+      <div className="login-theme"><ThemeToggle /></div>
       <div className="brand-mark"><Soup size={25} strokeWidth={1.8} /></div>
       <p className="eyebrow">BÚN THÁI · QUẢN LÝ CỬA HÀNG</p>
       <h1>Đăng nhập</h1>

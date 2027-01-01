@@ -1,5 +1,6 @@
 
 
+import { ThemeToggle } from "./ThemeToggle";
 import { apiFetch } from "./api";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "./router";
@@ -109,7 +110,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
       <div className="sidebar-bottom"><div className="account-chip"><span className="avatar">{profile.full_name.slice(0, 1).toUpperCase()}</span><div className="account-copy"><b>{profile.full_name}</b><small>{admin ? "Quản trị viên" : "Nhân viên"}</small></div><ChevronDown size={15} /></div></div>
     </aside>
     <main className="main-content">
-      <header className="topbar"><div className="breadcrumb">Bún Thái <span>/</span> {view === "inventory" ? "Tồn kho" : view === "users" ? "Tài khoản" : "Nhật ký hoạt động"}</div><div className="topbar-right"><div className="top-status"><span className="status-dot" />Một chi nhánh</div><button className="top-logout" onClick={logout}><LogOut size={15} />Đăng xuất</button></div></header>
+      <header className="topbar"><div className="breadcrumb">Bún Thái <span>/</span> {view === "inventory" ? "Tồn kho" : view === "users" ? "Tài khoản" : "Nhật ký hoạt động"}</div><div className="topbar-right"><ThemeToggle /><div className="top-status"><span className="status-dot" />Một chi nhánh</div><button className="top-logout" onClick={logout}><LogOut size={15} />Đăng xuất</button></div></header>
       <div className="page-wrap">
         {view === "inventory" && <>
           <div className="page-heading"><div><h1>Quản lý tồn kho</h1></div><div className="toolbar-actions"><button className="secondary-button" onClick={exportReport}><Download size={16} />Xuất báo cáo</button>{admin && <button className="primary-button" onClick={() => openItem()}><CirclePlus size={17} />Thêm mặt hàng</button>}</div></div>
