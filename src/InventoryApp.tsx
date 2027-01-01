@@ -49,6 +49,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(""), 3200); return () => clearTimeout(timer); }, [toast]);
   const lowItems = items.filter(item => Number(item.quantity) <= Number(item.minimum_quantity));
   const filtered = useMemo(() => items.filter(item => (!lowOnly || Number(item.quantity) <= Number(item.minimum_quantity)) && (categoryFilter === "all" || item.category_id === categoryFilter) && `${item.name} ${item.categories?.name ?? ""}`.toLowerCase().includes(query.toLowerCase())), [items, categoryFilter, query, lowOnly]);
+  const [reportFormat, setReportFormat] = useState<"csv" | "image">("image");
   async function exportReport(reportFilter: "all" | "in-stock" | "low") {
     setModal(null);
     const response = await apiFetch("/api/items", { cache: "no-store" });
@@ -63,18 +64,66 @@ export function InventoryApp({ profile }: { profile: Profile }) {
       if (a.categories && !b.categories) return -1;
       return (a.categories?.name ?? "").localeCompare(b.categories?.name ?? "", "vi") || a.name.localeCompare(b.name, "vi");
     });
-    const rows = sortedItems.map((item, index) => {
-      const low = Number(item.quantity) <= Number(item.minimum_quantity);
-      return [index + 1, item.name, low ? "Sắp hết" : "Đủ hàng", item.unit, Number(item.quantity), Number(item.additional_quantity ?? 5)].map(csvCell).join(",");
-    }).join("\r\n");
-    const header = ["STT", "Tên mặt hàng", "Trạng thái", "Đơn vị", "Tồn hiện tại", "Nhập thêm"].map(csvCell).join(",");
-    const csv = [header, rows].filter(Boolean).join("\r\n");
-    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const suffix = reportFilter === "low" ? "_sap_het" : reportFilter === "in-stock" ? "_du_hang" : "";
+    let blob: Blob;
+    if (reportFormat === "image") {
+      const canvas = document.createElement("canvas");
+      canvas.width = 600;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) { setToast("Không thể tạo ảnh báo cáo."); return; }
+      type Line = { text: string; font: string; gap: number };
+      const lines: Line[] = [];
+      const add = (text: string, font: string, gap: number) => {
+        ctx.font = font;
+        let line = "";
+        for (const word of text.split(/\s+/)) {
+          const candidate = line ? `${line} ${word}` : word;
+          if (line && ctx.measureText(candidate).width > 520) { lines.push({ text: line, font, gap }); line = ""; }
+          if (ctx.measureText(word).width > 520) {
+            for (const character of Array.from(word)) {
+              if (line && ctx.measureText(line + character).width > 520) { lines.push({ text: line, font, gap }); line = ""; }
+              line += character;
+            }
+          } else {
+            line = line ? `${line} ${word}` : word;
+          }
+        }
+        lines.push({ text: line, font, gap });
+      };
+      add("BÁO CÁO TỒN KHO", "bold 38px sans-serif", 55);
+      add(`Ngày: ${new Date().toLocaleString("vi-VN")}`, "24px sans-serif", 38);
+      add(`Phạm vi: ${reportFilter === "low" ? "Sắp hết" : reportFilter === "in-stock" ? "Đủ hàng" : "Tất cả mặt hàng"} · ${sortedItems.length} mặt hàng`, "24px sans-serif", 48);
+      let category: string | null = null;
+      sortedItems.forEach((item, index) => {
+        const current = item.categories?.name ?? "Chưa phân loại";
+        if (current !== category) { category = current; add(current.toUpperCase(), "bold 27px sans-serif", 44); }
+        const low = Number(item.quantity) <= Number(item.minimum_quantity);
+        add(`${index + 1}. ${item.name} — ${low ? "Sắp hết" : "Đủ hàng"}`, "bold 26px sans-serif", 38);
+        add(`Tồn: ${money.format(Number(item.quantity))} ${item.unit}   |   Nhập thêm: ${money.format(Number(item.additional_quantity ?? 5))} ${item.unit}`, "24px sans-serif", 48);
+      });
+      if (!sortedItems.length) add("Không có mặt hàng phù hợp.", "24px sans-serif", 40);
+      const height = 80 + lines.reduce((total, line) => total + line.gap, 0);
+      if (height > 16000) { setToast("Báo cáo quá dài để tạo ảnh. Vui lòng xuất CSV."); return; }
+      canvas.height = height;
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#181818"; ctx.textBaseline = "top";
+      let y = 40;
+      for (const line of lines) { ctx.font = line.font; ctx.fillText(line.text, 40, y); y += line.gap; }
+      const image = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
+      if (!image) { setToast("Không thể tạo ảnh báo cáo."); return; }
+      blob = image;
+    } else {
+      const rows = sortedItems.map((item, index) => {
+        const low = Number(item.quantity) <= Number(item.minimum_quantity);
+        return [index + 1, item.name, low ? "Sắp hết" : "Đủ hàng", item.unit, Number(item.quantity), Number(item.additional_quantity ?? 5)].map(csvCell).join(",");
+      }).join("\r\n");
+      const header = ["STT", "Tên mặt hàng", "Trạng thái", "Đơn vị", "Tồn hiện tại", "Nhập thêm"].map(csvCell).join(",");
+      blob = new Blob(["\uFEFF", [header, rows].filter(Boolean).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    }
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    const suffix = reportFilter === "low" ? "_sap_het" : reportFilter === "in-stock" ? "_du_hang" : "";
-    link.download = `bao-cao-ton-kho-${new Date().toISOString().slice(0, 10)}${suffix}.csv`;
+    link.download = `bao-cao-ton-kho-${new Date().toISOString().slice(0, 10)}${suffix}.${reportFormat === "image" ? "png" : "csv"}`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -152,7 +201,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
         {view === "activity" && admin && <><div className="page-heading"><div><p className="eyebrow">THEO DÕI THAO TÁC</p><h1>Nhật ký hoạt động</h1></div></div><section className="data-panel"><div className="panel-toolbar"><div><h2>Hoạt động gần đây</h2><p>Tối đa 100 thao tác gần nhất</p></div><ClipboardList className="toolbar-symbol" size={21} /></div><div className="log-list">{logs.map(log => <div className="log-row" key={log.id}><span className={`log-icon ${log.action.includes("stock") ? "stock" : log.action.includes("user") ? "user" : "item"}`}>{log.action.includes("user") ? <Users size={16} /> : log.action.includes("stock") ? <Boxes size={16} /> : <Activity size={16} />}</span><div className="log-copy"><b>{actionNames[log.action] ?? log.action}</b><span>{log.item_name ? `${log.item_name} · ` : ""}{log.actor_name} <em>{log.actor_role === "admin" ? "Quản trị viên" : "Nhân viên"}</em></span></div><time>{new Date(log.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></div>)}{logs.length === 0 && <div className="empty-cell">Chưa có thao tác nào được ghi nhận.</div>}</div></section></>}
       </div>
     </main>
-    {modal === "report" && <div className="modal-backdrop report-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="report-title"><div className="modal-head"><h2 id="report-title">Xuất báo cáo tồn kho</h2><button className="close-button" aria-label="Đóng" onClick={() => setModal(null)}><X size={19} /></button></div><div className="report-options"><button className="secondary-button" onClick={() => exportReport("all")}>Tất cả mặt hàng</button><button className="secondary-button" onClick={() => exportReport("in-stock")}>Mặt hàng đủ hàng</button><button className="secondary-button" onClick={() => exportReport("low")}>Mặt hàng sắp hết</button></div></section></div>}
+    {modal === "report" && <div className="modal-backdrop report-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="report-title"><div className="modal-head"><h2 id="report-title">Xuất báo cáo tồn kho</h2><button className="close-button" aria-label="Đóng" onClick={() => setModal(null)}><X size={19} /></button></div><div className="report-format"><span>Định dạng</span><label><input type="radio" name="report-format" checked={reportFormat === "image"} onChange={() => setReportFormat("image")} /> Ảnh phiếu (PNG)</label><label><input type="radio" name="report-format" checked={reportFormat === "csv"} onChange={() => setReportFormat("csv")} /> Bảng tính (CSV)</label></div><div className="report-options"><button className="secondary-button" onClick={() => exportReport("all")}>Tất cả mặt hàng</button><button className="secondary-button" onClick={() => exportReport("in-stock")}>Mặt hàng đủ hàng</button><button className="secondary-button" onClick={() => exportReport("low")}>Mặt hàng sắp hết</button></div></section></div>}
     {modal === "item" && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal-card"><div className="modal-head"><div><p className="eyebrow">{editing ? "CẬP NHẬT TỒN KHO" : "THÊM VÀO DANH SÁCH"}</p><h2>{editing ? "Sửa mặt hàng" : "Thêm mặt hàng"}</h2></div><button className="close-button" onClick={() => setModal(null)}><X size={19} /></button></div><form onSubmit={saveItem} className="form-stack"><label>Tên mặt hàng<input name="name" required defaultValue={(editing as Item | null)?.name} placeholder="Ví dụ: Thịt bò" /></label><div className="form-grid"><label>Danh mục<select name="category_id" defaultValue={(editing as Item | null)?.category_id ?? ""}><option value="">Chọn danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Đơn vị<input name="unit" required defaultValue={(editing as Item | null)?.unit} placeholder="kg, gói, cái…" /></label></div><div className="form-grid"><label>Số lượng hiện tại<input name="quantity" type="number" min="0" step="0.001" defaultValue={(editing as Item | null)?.quantity ?? 0} required /></label><label>Nhập thêm<input name="additional_quantity" type="number" min="0" step="0.001" defaultValue={(editing as Item | null)?.additional_quantity ?? 5} required /></label></div><label>Ngưỡng cảnh báo<input name="minimum_quantity" type="number" min="0" step="0.001" defaultValue={(editing as Item | null)?.minimum_quantity ?? 0} required /></label><label>Ghi chú<textarea name="notes" rows={3} defaultValue={(editing as Item | null)?.notes} placeholder="Thông tin cần lưu ý…" /></label>{editing && <label>Lý do cập nhật tồn kho<input name="reason" placeholder="Ví dụ: kiểm kho cuối ca" /></label>}<div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>Hủy</button><button className="primary-button" disabled={busy}>{busy ? "Đang lưu…" : "Lưu mặt hàng"}</button></div></form></section></div>}
     {modal === "user" && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal-card"><div className="modal-head"><div><p className="eyebrow">QUẢN LÝ TRUY CẬP</p><h2>{editing ? "Cập nhật tài khoản" : "Tạo tài khoản mới"}</h2></div><button className="close-button" onClick={() => setModal(null)}><X size={19} /></button></div><form onSubmit={saveUser} className="form-stack"><label>Họ và tên<input name="full_name" required defaultValue={(editing as User | null)?.full_name} /></label><div className="form-grid"><label>Tài khoản<input name="username" required defaultValue={(editing as User | null)?.username} /></label><label>Số điện thoại<input name="phone" required defaultValue={(editing as User | null)?.phone} /></label></div><label>{editing ? "Mật khẩu mới (để trống nếu không đổi)" : "Mật khẩu"}<input name="password" type="password" required={!editing} minLength={8} autoComplete="new-password" placeholder={editing ? "Nhập để đặt lại mật khẩu" : "Tối thiểu 8 ký tự"} /></label><div className="form-grid"><label>Vai trò<select name="role" defaultValue={(editing as User | null)?.role ?? "employee"}><option value="employee">Nhân viên</option><option value="admin">Quản trị viên</option></select></label>{editing && <label>Trạng thái<select name="active" defaultValue={(editing as User | null)?.active ? "true" : "false"}><option value="true">Đang hoạt động</option><option value="false">Đã khóa</option></select></label>}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>Hủy</button><button className="primary-button" disabled={busy}>{busy ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo tài khoản"}</button></div></form></section></div>}
     {modal === "category" && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal-card compact-modal"><div className="modal-head"><div><p className="eyebrow">PHÂN LOẠI TỒN KHO</p><h2>Thêm danh mục</h2></div><button className="close-button" onClick={() => setModal(null)}><X size={19} /></button></div><form onSubmit={saveCategory} className="form-stack"><label>Tên danh mục<input name="name" required placeholder="Ví dụ: Rau củ" /></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>Hủy</button><button className="primary-button" disabled={busy}>{busy ? "Đang lưu…" : "Thêm danh mục"}</button></div></form></section></div>}

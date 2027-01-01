@@ -50,3 +50,5 @@
 .report-options{display:grid;gap:10px}.report-options .secondary-button{width:100%}
 
 .report-backdrop{align-items:center;padding:20px}.report-backdrop .modal-card{width:min(420px,100%);max-height:calc(100dvh - 40px);padding:26px;border-radius:24px}.report-options{margin-top:24px}
+
+.report-format{display:flex;flex-wrap:wrap;gap:12px 18px;margin-top:22px;font-size:13px}.report-format>span{width:100%;font-weight:600}.report-format label{display:flex;align-items:center;gap:6px}
