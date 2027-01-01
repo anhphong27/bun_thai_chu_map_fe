@@ -17,16 +17,36 @@ const money = new Intl.NumberFormat("vi-VN");
 const actionNames: Record<string, string> = { item_created: "Thêm mặt hàng", item_updated: "Sửa thông tin mặt hàng", item_deleted: "Xóa mặt hàng", stock_updated: "Cập nhật tồn kho", category_created: "Tạo danh mục", category_updated: "Sửa danh mục", category_deleted: "Xóa danh mục", user_created: "Tạo tài khoản", user_updated: "Cập nhật tài khoản", user_disabled: "Khóa tài khoản" };
 
 
-function accountLogTarget(log: Log): string | null {
-  if (log.action !== "user_created" && log.action !== "user_disabled") return null;
-  const source = log.action === "user_created" ? log.details : log.details?.before;
-  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
-  const target = source as Record<string, unknown>;
-  const name = typeof target.full_name === "string" ? target.full_name.trim() : "";
-  const username = typeof target.username === "string" ? target.username.trim() : "";
-  if (!name && !username) return null;
-  const role = target.role === "admin" ? "Quản lý" : target.role === "employee" ? "Nhân viên" : "";
-  return [role, name || username, name && username ? `(${username})` : ""].filter(Boolean).join(" ");
+function logDetails(log: Log): string[] {
+  const details = log.details ?? {};
+  const record = (value: unknown): Record<string, unknown> =>
+    value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const text = (value: unknown): string => typeof value === "string" ? value.trim() : "";
+  const lines: string[] = [];
+  if (log.action.startsWith("user_")) {
+    const target = log.action === "user_created" ? details : record(details.after ?? details.before);
+    const name = text(target.full_name), username = text(target.username);
+    const role = target.role === "admin" ? "Quản lý" : target.role === "employee" ? "Nhân viên" : "";
+    const description = [role, name || username, name && username ? `(${username})` : ""].filter(Boolean).join(" ");
+    if (description) lines.push(`Tài khoản: ${description}`);
+  } else if (log.action.startsWith("category_")) {
+    const name = text(details.name) || text(record(details.after).name) || text(record(details.before).name);
+    if (name) lines.push(`Danh mục: ${name}`);
+  } else if (log.item_name) {
+    lines.push(`Mặt hàng: ${log.item_name}`);
+  }
+  if (log.action === "stock_updated") {
+    const before = record(details.before), after = record(details.after);
+    if (before.quantity != null && after.quantity != null) {
+      const unit = text(after.unit) || text(before.unit);
+      lines.push(`Tồn kho: ${before.quantity} → ${after.quantity}${unit ? ` ${unit}` : ""}`);
+    }
+    const reason = text(details.reason);
+    if (reason) lines.push(`Lý do: ${reason}`);
+  }
+  const actorRole = log.actor_role === "admin" ? "Quản lý" : log.actor_role === "employee" ? "Nhân viên" : "";
+  lines.push(`Người thực hiện: ${[actorRole, log.actor_name].filter(Boolean).join(" · ")}`);
+  return lines;
 }
 
 export function InventoryApp({ profile }: { profile: Profile }) {
@@ -258,7 +278,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
               <label>Loại hoạt động<select value={logAction} onChange={e => { setLogAction(e.target.value); setLogPage(1); }}><option value="all">Tất cả hoạt động</option>{Object.entries(actionNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             </div>
             <nav className="log-pagination" aria-label="Phân trang nhật ký"><button className="secondary-button" disabled={logPage <= 1 || logLoading} onClick={() => setLogPage(page => page - 1)}>Trước</button><span>Trang {logPage} / {Math.max(1, Math.ceil(logTotal / 20))}</span><button className="secondary-button" disabled={logPage >= Math.ceil(logTotal / 20) || logLoading} onClick={() => setLogPage(page => page + 1)}>Tiếp</button></nav>
-            <div className="log-list">{logLoading ? <div className="empty-cell">Đang tải nhật ký…</div> : logError ? <div className="empty-cell" role="alert">Không thể tải nhật ký. Vui lòng thử lại.</div> : logs.length === 0 ? <div className="empty-cell">Không có hoạt động phù hợp.</div> : logs.map(log => <div className="log-row" key={log.id}><span className={`log-icon ${log.action.includes("stock") ? "stock" : log.action.includes("user") ? "user" : "item"}`}>{log.action.includes("user") ? <Users size={16} /> : log.action.includes("stock") ? <Boxes size={16} /> : <Activity size={16} />}</span><div className="log-copy"><b>{actionNames[log.action] ?? log.action}</b>{accountLogTarget(log) && <span>Đối tượng: {accountLogTarget(log)}</span>}<span>{log.item_name ? `${log.item_name} · ` : ""}<em>{log.actor_role === "admin" ? "Quản lý" : "Nhân viên"}</em> · {log.actor_name}</span></div><time>{new Date(log.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></div>)}</div>
+            <div className="log-list">{logLoading ? <div className="empty-cell">Đang tải nhật ký…</div> : logError ? <div className="empty-cell" role="alert">Không thể tải nhật ký. Vui lòng thử lại.</div> : logs.length === 0 ? <div className="empty-cell">Không có hoạt động phù hợp.</div> : logs.map(log => <div className="log-row" key={log.id}><span className={`log-icon ${log.action.includes("stock") ? "stock" : log.action.includes("user") ? "user" : "item"}`}>{log.action.includes("user") ? <Users size={16} /> : log.action.includes("stock") ? <Boxes size={16} /> : <Activity size={16} />}</span><div className="log-copy"><b>{actionNames[log.action] ?? log.action}</b>{logDetails(log).map((line, index) => <span key={index}>{line}</span>)}</div><time>{new Date(log.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></div>)}</div>
           </section>
         </>}
       </div>
