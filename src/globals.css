@@ -61,3 +61,5 @@
 @media(max-width:480px){.log-controls{grid-template-columns:1fr}}
 
 @media(max-width:700px){.panel-toolbar>.toolbar-actions>select{grid-column:1/-1}}
+
+.stock-check{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;cursor:pointer;color:var(--secondary);font-size:12px;font-weight:600;white-space:nowrap}.stock-check input{width:20px;height:20px;margin:0;accent-color:var(--ink);cursor:pointer}.stock-check:has(input:checked){color:var(--ink)}.stock-check input:focus-visible{outline:2px solid var(--ink);outline-offset:3px}.mobile-item-status{display:flex;flex-direction:column;align-items:flex-end;flex:none}.mobile-item-status .stock-check{padding-left:8px}
