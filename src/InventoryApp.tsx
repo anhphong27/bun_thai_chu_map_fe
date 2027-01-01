@@ -49,17 +49,25 @@ export function InventoryApp({ profile }: { profile: Profile }) {
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(""), 3200); return () => clearTimeout(timer); }, [toast]);
   const lowItems = items.filter(item => Number(item.quantity) <= Number(item.minimum_quantity));
   const filtered = useMemo(() => items.filter(item => (!lowOnly || Number(item.quantity) <= Number(item.minimum_quantity)) && (categoryFilter === "all" || item.category_id === categoryFilter) && `${item.name} ${item.categories?.name ?? ""}`.toLowerCase().includes(query.toLowerCase())), [items, categoryFilter, query, lowOnly]);
+  const [reportFilter, setReportFilter] = useState<"all" | "in-stock" | "low">("all");
   async function exportReport() {
     const response = await apiFetch("/api/items", { cache: "no-store" });
     if (!response.ok) { setToast("Không thể tải dữ liệu báo cáo."); return; }
     const reportItems = await response.json() as Item[];
     const csvCell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
-    const rows = reportItems.map((item, index) => {
+    const sortedItems = reportItems.filter(item => {
       const low = Number(item.quantity) <= Number(item.minimum_quantity);
-      const suggested = low ? Math.max(0, Number(item.minimum_quantity) + Number(item.additional_quantity ?? 5) - Number(item.quantity)) : null;
-      return [index + 1, item.name, low ? "Sắp hết" : "Đủ hàng", item.unit, Number(item.quantity), Number(item.minimum_quantity), Number(item.additional_quantity ?? 5), suggested ?? ""].map(csvCell).join(",");
+      return reportFilter === "all" || (reportFilter === "low" ? low : !low);
+    }).sort((a, b) => {
+      if (!a.categories && b.categories) return 1;
+      if (a.categories && !b.categories) return -1;
+      return (a.categories?.name ?? "").localeCompare(b.categories?.name ?? "", "vi") || a.name.localeCompare(b.name, "vi");
+    });
+    const rows = sortedItems.map((item, index) => {
+      const low = Number(item.quantity) <= Number(item.minimum_quantity);
+      return [index + 1, item.name, low ? "Sắp hết" : "Đủ hàng", item.unit, Number(item.quantity), Number(item.additional_quantity ?? 5)].map(csvCell).join(",");
     }).join("\r\n");
-    const header = ["STT", "Tên mặt hàng", "Trạng thái", "Đơn vị", "Tồn hiện tại", "Ngưỡng cảnh báo", "Nhập thêm", "Số lượng đề xuất nhập"].map(csvCell).join(",");
+    const header = ["STT", "Tên mặt hàng", "Trạng thái", "Đơn vị", "Tồn hiện tại", "Nhập thêm"].map(csvCell).join(",");
     const csv = [header, rows].filter(Boolean).join("\r\n");
     const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -113,7 +121,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
       <header className="topbar"><div className="breadcrumb">Bún Thái <span>/</span> {view === "inventory" ? "Tồn kho" : view === "users" ? "Tài khoản" : "Nhật ký hoạt động"}</div><div className="topbar-right"><ThemeToggle /><div className="top-status"><span className="status-dot" />Một chi nhánh</div><button className="top-logout" onClick={logout}><LogOut size={15} />Đăng xuất</button></div></header>
       <div className="page-wrap">
         {view === "inventory" && <>
-          <div className="page-heading"><div><h1>Quản lý tồn kho</h1></div><div className="toolbar-actions"><button className="secondary-button" onClick={exportReport}><Download size={16} />Xuất báo cáo</button>{admin && <button className="primary-button" onClick={() => openItem()}><CirclePlus size={17} />Thêm mặt hàng</button>}</div></div>
+          <div className="page-heading"><div><h1>Quản lý tồn kho</h1></div><div className="toolbar-actions"><select aria-label="Chọn mặt hàng xuất báo cáo" value={reportFilter} onChange={e => setReportFilter(e.target.value as "all" | "in-stock" | "low")}><option value="all">Tất cả mặt hàng</option><option value="in-stock">Đủ hàng</option><option value="low">Sắp hết</option></select><button className="secondary-button" onClick={exportReport}><Download size={16} />Xuất báo cáo</button>{admin && <button className="primary-button" onClick={() => openItem()}><CirclePlus size={17} />Thêm mặt hàng</button>}</div></div>
           {(lowItems.length > 0 || lowOnly) && <button type="button" className="warning-banner" aria-pressed={lowOnly} onClick={() => { setLowOnly(current => !current); setCategoryFilter("all"); setQuery(""); }}><AlertTriangle size={22} /><span><b>{lowItems.length} mặt hàng sắp hết</b><small>{lowOnly ? "Đang xem hàng sắp hết · Nhấn để xem tất cả" : "Nhấn để xem và cập nhật ngay"}</small></span></button>}
           <section className="summary-row">
             <div className="summary-card"><div className="summary-card-title"><div className="summary-icon warm"><Boxes size={18} /></div><span>Tổng mặt hàng</span></div><b>{items.length}</b></div>
