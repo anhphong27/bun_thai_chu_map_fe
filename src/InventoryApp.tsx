@@ -195,7 +195,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
           </section>
         </>}
         {view === "users" && admin && <>
-          <div className="page-heading"><div><h1>Tài khoản nhân viên</h1></div><button className="primary-button" onClick={() => { setEditing(null); setModal("user"); }}><CirclePlus size={17} />Tạo tài khoản</button></div>
+          <div className="page-heading users-page-heading"><div><h1>Tài khoản nhân viên</h1></div><button className="primary-button" onClick={() => { setEditing(null); setModal("user"); }}><CirclePlus size={17} />Tạo tài khoản</button></div>
           <section className="data-panel">
             <div className="panel-toolbar"><div><h2>Thành viên cửa hàng</h2><p>{filteredUsers.length} tài khoản</p></div><div className="toolbar-actions"><label className="searchbox"><Search size={16} /><input value={userQuery} onChange={e => setUserQuery(e.target.value)} aria-label="Tìm theo tên" placeholder="Tìm theo tên…" /></label><select aria-label="Lọc theo vai trò" value={userRole} onChange={e => setUserRole(e.target.value)}><option value="all">Tất cả vai trò</option><option value="admin">Quản trị viên</option><option value="employee">Nhân viên</option></select><select aria-label="Lọc theo trạng thái" value={userStatus} onChange={e => setUserStatus(e.target.value)}><option value="all">Tất cả trạng thái</option><option value="active">Đang hoạt động</option><option value="inactive">Đã khóa</option></select></div></div>
             <div className="mobile-user-list">
