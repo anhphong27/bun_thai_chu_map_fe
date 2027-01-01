@@ -1,0 +1,143 @@
+
+
+import { apiFetch } from "./api";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "./router";
+import { Activity, AlertTriangle, ChevronDown, CirclePlus, ClipboardList, Boxes, Download, LogOut, LockKeyhole, Pencil, Search, ShieldCheck, Soup, Trash2, Users, X } from "lucide-react";
+import { createClient } from "./supabase";
+import type { Profile } from "./types";
+
+type Item = { id: string; name: string; category_id: string | null; unit: string; quantity: number; minimum_quantity: number; notes: string; categories?: { name: string } | null };
+type Category = { id: string; name: string };
+type User = { id: string; username: string; full_name: string; phone: string; role: "admin" | "employee"; active: boolean };
+type Log = { id: number; actor_name: string; actor_role: string; action: string; item_name: string | null; details: Record<string, unknown>; created_at: string };
+type View = "inventory" | "users" | "activity";
+const money = new Intl.NumberFormat("vi-VN");
+const actionNames: Record<string, string> = { item_created: "Thêm mặt hàng", item_updated: "Sửa thông tin mặt hàng", item_deleted: "Xóa mặt hàng", stock_updated: "Cập nhật tồn kho", category_created: "Tạo danh mục", category_updated: "Sửa danh mục", category_deleted: "Xóa danh mục", user_created: "Tạo tài khoản", user_updated: "Cập nhật tài khoản", user_disabled: "Khóa tài khoản" };
+
+export function InventoryApp({ profile }: { profile: Profile }) {
+  const router = useRouter(); const admin = profile.role === "admin";
+  const [view, setView] = useState<View>("inventory"); const [items, setItems] = useState<Item[]>([]); const [categories, setCategories] = useState<Category[]>([]); const [users, setUsers] = useState<User[]>([]); const [logs, setLogs] = useState<Log[]>([]);
+  const [query, setQuery] = useState(""); const [categoryFilter, setCategoryFilter] = useState("all"); const [modal, setModal] = useState<"item" | "user" | "category" | null>(null); const [editing, setEditing] = useState<Item | User | null>(null); const [toast, setToast] = useState(""); const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      const [itemsResponse, categoriesResponse] = await Promise.all([apiFetch("/api/items"), apiFetch("/api/categories")]);
+      const nextItems = itemsResponse.ok ? await itemsResponse.json() : null;
+      const nextCategories = categoriesResponse.ok ? await categoriesResponse.json() : null;
+      let nextUsers: User[] | null = null;
+      let nextLogs: Log[] | null = null;
+      if (admin) {
+        const [usersResponse, logsResponse] = await Promise.all([apiFetch("/api/users"), apiFetch("/api/logs")]);
+        nextUsers = usersResponse.ok ? await usersResponse.json() : null;
+        nextLogs = logsResponse.ok ? await logsResponse.json() : null;
+      }
+      if (cancelled) return;
+      if (nextItems) setItems(nextItems);
+      if (nextCategories) setCategories(nextCategories);
+      if (nextUsers) setUsers(nextUsers);
+      if (nextLogs) setLogs(nextLogs);
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, [admin]);
+  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(""), 3200); return () => clearTimeout(timer); }, [toast]);
+  const lowItems = items.filter(item => Number(item.quantity) <= Number(item.minimum_quantity));
+  const filtered = useMemo(() => items.filter(item => (categoryFilter === "all" || item.category_id === categoryFilter) && `${item.name} ${item.categories?.name ?? ""}`.toLowerCase().includes(query.toLowerCase())), [items, categoryFilter, query]);
+  async function exportReport() {
+    const response = await apiFetch("/api/items", { cache: "no-store" });
+    if (!response.ok) { setToast("Không thể tải dữ liệu báo cáo."); return; }
+    const reportItems = await response.json() as Item[];
+    const csvCell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
+    const rows = reportItems.map((item, index) => {
+      const low = Number(item.quantity) <= Number(item.minimum_quantity);
+      const suggested = low ? Math.max(0, Number(item.minimum_quantity) + 5 - Number(item.quantity)) : null;
+      return [index + 1, item.name, low ? "Sắp hết" : "Đủ hàng", item.unit, Number(item.quantity), Number(item.minimum_quantity), suggested ?? ""].map(csvCell).join(",");
+    }).join("\r\n");
+    const header = ["STT", "Tên mặt hàng", "Trạng thái", "Đơn vị", "Tồn hiện tại", "Ngưỡng cảnh báo", "Số lượng đề xuất nhập"].map(csvCell).join(",");
+    const csv = [header, rows].filter(Boolean).join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `bao-cao-ton-kho-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+  function openItem(item?: Item) { setEditing(item ?? null); setModal("item"); }
+  async function saveItem(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); const form = new FormData(event.currentTarget); const body = Object.fromEntries(form.entries());
+    const response = await apiFetch("/api/items", { method: editing ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, id: editing?.id, quantity: Number(body.quantity), minimum_quantity: Number(body.minimum_quantity) }) });
+    const result = await response.json(); setBusy(false); if (!response.ok) { setToast(result.error ?? "Có lỗi xảy ra."); return; }
+    setItems(current => editing ? current.map(item => item.id === result.id ? result : item) : [...current, result].sort((a, b) => a.name.localeCompare(b.name, "vi")));
+    setModal(null); setToast(editing ? "Đã cập nhật mặt hàng." : "Đã thêm mặt hàng.");
+  }
+  async function removeItem(item: Item) { if (!confirm(`Xóa “${item.name}” khỏi danh sách?`)) return; const response = await apiFetch(`/api/items?id=${item.id}`, { method: "DELETE" }); const result = await response.json(); if (!response.ok) { setToast(result.error); return; } setItems(current => current.filter(row => row.id !== item.id)); setToast("Đã xóa mặt hàng."); }
+  async function saveUser(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); const form = new FormData(event.currentTarget); const body = Object.fromEntries(form.entries());
+    const response = await apiFetch("/api/users", { method: editing ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, id: editing && "id" in editing ? editing.id : undefined }) });
+    const result = await response.json(); setBusy(false); if (!response.ok) { setToast(result.error); return; }
+    setUsers(current => editing ? current.map(user => user.id === result.id ? result : user) : [...current, result].sort((a, b) => a.full_name.localeCompare(b.full_name, "vi")));
+    setModal(null); setToast(editing ? "Đã cập nhật tài khoản." : "Đã tạo tài khoản.");
+  }
+  async function toggleUserActive(user: User) {
+    const active = !user.active;
+    const response = await apiFetch("/api/users", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: user.id, active }) });
+    const result = await response.json();
+    if (!response.ok) { setToast(result.error ?? "Không thể cập nhật trạng thái tài khoản."); return; }
+    setUsers(current => current.map(row => row.id === result.id ? result : row));
+    setToast(active ? "Đã mở khóa tài khoản." : "Đã khóa tài khoản.");
+  }
+  async function saveCategory(event: React.FormEvent<HTMLFormElement>) { event.preventDefault(); setBusy(true); const body = Object.fromEntries(new FormData(event.currentTarget).entries()); const response = await apiFetch("/api/categories", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); const result = await response.json(); setBusy(false); if (!response.ok) { setToast(result.error); return; } setCategories(current => [...current, result].sort((a, b) => a.name.localeCompare(b.name, "vi"))); setModal(null); setToast("Đã thêm danh mục."); }
+  async function logout() { const supabase = createClient(); await supabase.auth.signOut(); router.replace("/login"); router.refresh(); }
+
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="sidebar-brand"><span className="brand-mark small"><Soup size={21} /></span><div><b>Bún Thái</b><small>QUẢN LÝ CỬA HÀNG</small></div></div>
+      <div className="nav-label">TỔNG QUAN</div>
+      <button className={`nav-item ${view === "inventory" ? "active" : ""}`} onClick={() => setView("inventory")}><Boxes size={17} />Tồn kho{lowItems.length > 0 && <span className="nav-count">{lowItems.length}</span>}</button>
+      {admin && <><div className="nav-label nav-spaced">QUẢN TRỊ</div><button className={`nav-item ${view === "users" ? "active" : ""}`} onClick={() => setView("users")}><Users size={17} />Tài khoản</button><button className={`nav-item ${view === "activity" ? "active" : ""}`} onClick={() => setView("activity")}><Activity size={17} />Nhật ký hoạt động</button></>}
+      <div className="sidebar-bottom"><div className="account-chip"><span className="avatar">{profile.full_name.slice(0, 1).toUpperCase()}</span><div className="account-copy"><b>{profile.full_name}</b><small>{admin ? "Quản trị viên" : "Nhân viên"}</small></div><ChevronDown size={15} /></div></div>
+    </aside>
+    <main className="main-content">
+      <header className="topbar"><div className="breadcrumb">Bún Thái <span>/</span> {view === "inventory" ? "Tồn kho" : view === "users" ? "Tài khoản" : "Nhật ký hoạt động"}</div><div className="topbar-right"><div className="top-status"><span className="status-dot" />Một chi nhánh</div><button className="top-logout" onClick={logout}><LogOut size={15} />Đăng xuất</button></div></header>
+      <div className="page-wrap">
+        {view === "inventory" && <>
+          <div className="page-heading"><div><h1>Quản lý tồn kho</h1></div><div className="toolbar-actions"><button className="secondary-button" onClick={exportReport}><Download size={16} />Xuất báo cáo</button>{admin && <button className="primary-button" onClick={() => openItem()}><CirclePlus size={17} />Thêm mặt hàng</button>}</div></div>
+          {lowItems.length > 0 && <div className="warning-banner"><AlertTriangle size={17} /><b>{lowItems.length} món sắp hết trong kho</b></div>}
+          <section className="summary-row">
+            <div className="summary-card"><div className="summary-card-title"><div className="summary-icon warm"><Boxes size={18} /></div><span>Tổng mặt hàng</span></div><b>{items.length}</b></div>
+            <div className="summary-card"><div className="summary-card-title"><div className="summary-icon alert"><AlertTriangle size={18} /></div><span>Dưới ngưỡng tồn</span></div><b className={lowItems.length ? "red-text" : ""}>{lowItems.length}</b></div>
+            <div className="summary-card"><div className="summary-card-title"><div className="summary-icon green"><ShieldCheck size={18} /></div><span>Danh mục</span></div><b>{categories.length}</b></div>
+          </section>
+          <section className="data-panel"><div className="panel-toolbar"><div><h2>Danh sách mặt hàng</h2><p>{filtered.length} kết quả</p></div><div className="toolbar-actions"><label className="searchbox"><Search size={16} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm mặt hàng…" /></label><select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="all">Tất cả danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>{admin && <button className="secondary-button" onClick={() => setModal("category")}><CirclePlus size={15} />Danh mục</button>}</div></div>
+            <div className="mobile-item-list">{filtered.map(item => { const low = Number(item.quantity) <= Number(item.minimum_quantity); return <article className={`mobile-item-card ${low ? "needs-stock" : ""}`} key={item.id}><div className="mobile-item-heading"><div><span className="category-pill">{item.categories?.name ?? "Chưa phân loại"}</span><h3>{item.name}</h3></div>{low && <span className="mobile-low-badge"><AlertTriangle size={13} />Sắp hết</span>}</div><div className="mobile-item-stats"><div><span>Tồn hiện tại</span><b className={low ? "quantity-low" : ""}>{money.format(Number(item.quantity))} <small>{item.unit}</small></b></div></div>{item.notes && <p className="mobile-item-note">{item.notes}</p>}<div className="mobile-item-actions"><button className="secondary-button" onClick={() => openItem(item)}><Pencil size={15} />Cập nhật</button>{admin && <button className="mobile-delete" onClick={() => removeItem(item)}><Trash2 size={15} />Xóa</button>}</div></article>; })}{filtered.length === 0 && <div className="mobile-empty">Chưa có mặt hàng phù hợp.</div>}</div>
+            <div className="table-scroll"><table><thead><tr><th>MẶT HÀNG</th><th>DANH MỤC</th><th>TỒN HIỆN TẠI</th><th>NGƯỠNG CẢNH BÁO</th><th>GHI CHÚ</th><th /></tr></thead><tbody>{filtered.map(item => { const low = Number(item.quantity) <= Number(item.minimum_quantity); return <tr key={item.id}><td data-label="Mặt hàng"><b className="item-name">{item.name}</b></td><td data-label="Danh mục"><span className="category-pill">{item.categories?.name ?? "Chưa phân loại"}</span></td><td data-label="Tồn hiện tại"><span className={`quantity ${low ? "quantity-low" : ""}`}>{money.format(Number(item.quantity))} <small>{item.unit}</small></span>{low && <span className="low-label">Sắp hết</span>}</td><td data-label="Ngưỡng cảnh báo">{money.format(Number(item.minimum_quantity))} <span className="unit-muted">{item.unit}</span></td><td data-label="Ghi chú" className="notes-cell">{item.notes || "—"}</td><td data-label="Thao tác"><div className="row-actions"><button title="Cập nhật" aria-label={`Cập nhật ${item.name}`} onClick={() => openItem(item)}><Pencil size={15} /></button>{admin && <button title="Xóa" aria-label={`Xóa ${item.name}`} className="danger-icon" onClick={() => removeItem(item)}><Trash2 size={15} /></button>}</div></td></tr>; })}{filtered.length === 0 && <tr><td colSpan={6} className="empty-cell">Chưa có mặt hàng phù hợp.</td></tr>}</tbody></table></div>
+          </section>
+        </>}
+        {view === "users" && admin && <>
+          <div className="page-heading"><div><h1>Tài khoản nhân viên</h1></div><button className="primary-button" onClick={() => { setEditing(null); setModal("user"); }}><CirclePlus size={17} />Tạo tài khoản</button></div>
+          <section className="data-panel">
+            <div className="panel-toolbar"><div><h2>Thành viên cửa hàng</h2><p>{users.length} tài khoản</p></div></div>
+            <div className="mobile-user-list">
+              {users.map(user => <article className="mobile-user-card" key={user.id}>
+                <div className="mobile-user-heading"><span className="avatar pale">{user.full_name.slice(0, 1)}</span><div><h3>{user.full_name}</h3><span>{user.username}</span></div><span className={`active-pill ${user.active ? "" : "inactive"}`}><i />{user.active ? "Đang hoạt động" : "Đã khóa"}</span></div>
+                <div className="mobile-user-details"><div><span>Số điện thoại</span><b>{user.phone}</b></div><div><span>Vai trò</span><b>{user.role === "admin" ? "Quản trị viên" : "Nhân viên"}</b></div></div>
+                <div className="mobile-item-actions"><button className="secondary-button" onClick={() => { setEditing(user); setModal("user"); }}><Pencil size={15} />Chỉnh sửa</button><button className="mobile-user-toggle" onClick={() => void toggleUserActive(user)}><LockKeyhole size={15} />{user.active ? "Khóa tài khoản" : "Mở khóa"}</button></div>
+              </article>)}
+              {users.length === 0 && <div className="mobile-empty">Chưa có tài khoản nhân viên.</div>}
+            </div>
+            <div className="table-scroll"><table className="users-table"><thead><tr><th>NHÂN VIÊN</th><th>TÀI KHOẢN</th><th>SỐ ĐIỆN THOẠI</th><th>VAI TRÒ</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>{users.map(user => <tr key={user.id}><td><div className="person-cell"><span className="avatar pale">{user.full_name.slice(0, 1)}</span><b>{user.full_name}</b></div></td><td>{user.username}</td><td>{user.phone}</td><td><span className="role-pill">{user.role === "admin" ? "Quản trị viên" : "Nhân viên"}</span></td><td><span className={`active-pill ${user.active ? "" : "inactive"}`}><i />{user.active ? "Đang hoạt động" : "Đã khóa"}</span></td><td><div className="row-actions"><button title="Chỉnh sửa" aria-label={`Chỉnh sửa ${user.full_name}`} className="icon-button" onClick={() => { setEditing(user); setModal("user"); }}><Pencil size={15} /></button><button title={user.active ? "Khóa tài khoản" : "Mở khóa tài khoản"} aria-label={user.active ? `Khóa ${user.full_name}` : `Mở khóa ${user.full_name}`} className="icon-button" onClick={() => void toggleUserActive(user)}><LockKeyhole size={15} /></button></div></td></tr>)}</tbody></table></div>
+          </section>
+        </>}
+        {view === "activity" && admin && <><div className="page-heading"><div><p className="eyebrow">THEO DÕI THAO TÁC</p><h1>Nhật ký hoạt động</h1></div></div><section className="data-panel"><div className="panel-toolbar"><div><h2>Hoạt động gần đây</h2><p>Tối đa 100 thao tác gần nhất</p></div><ClipboardList className="toolbar-symbol" size={21} /></div><div className="log-list">{logs.map(log => <div className="log-row" key={log.id}><span className={`log-icon ${log.action.includes("stock") ? "stock" : log.action.includes("user") ? "user" : "item"}`}>{log.action.includes("user") ? <Users size={16} /> : log.action.includes("stock") ? <Boxes size={16} /> : <Activity size={16} />}</span><div className="log-copy"><b>{actionNames[log.action] ?? log.action}</b><span>{log.item_name ? `${log.item_name} · ` : ""}{log.actor_name} <em>{log.actor_role === "admin" ? "Quản trị viên" : "Nhân viên"}</em></span></div><time>{new Date(log.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></div>)}{logs.length === 0 && <div className="empty-cell">Chưa có thao tác nào được ghi nhận.</div>}</div></section></>}
+      </div>
+    </main>
+    {modal === "item" && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal-card"><div className="modal-head"><div><p className="eyebrow">{editing ? "CẬP NHẬT TỒN KHO" : "THÊM VÀO DANH SÁCH"}</p><h2>{editing ? "Sửa mặt hàng" : "Thêm mặt hàng"}</h2></div><button className="close-button" onClick={() => setModal(null)}><X size={19} /></button></div><form onSubmit={saveItem} className="form-stack"><label>Tên mặt hàng<input name="name" required defaultValue={(editing as Item | null)?.name} placeholder="Ví dụ: Thịt bò" /></label><div className="form-grid"><label>Danh mục<select name="category_id" defaultValue={(editing as Item | null)?.category_id ?? ""}><option value="">Chọn danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Đơn vị<input name="unit" required defaultValue={(editing as Item | null)?.unit} placeholder="kg, gói, cái…" /></label></div><div className="form-grid"><label>Số lượng hiện tại<input name="quantity" type="number" min="0" step="0.001" defaultValue={(editing as Item | null)?.quantity ?? 0} required /></label><label>Ngưỡng cảnh báo<input name="minimum_quantity" type="number" min="0" step="0.001" defaultValue={(editing as Item | null)?.minimum_quantity ?? 0} required /></label></div><label>Ghi chú<textarea name="notes" rows={3} defaultValue={(editing as Item | null)?.notes} placeholder="Thông tin cần lưu ý…" /></label>{editing && <label>Lý do cập nhật tồn kho<input name="reason" placeholder="Ví dụ: kiểm kho cuối ca" /></label>}<div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>Hủy</button><button className="primary-button" disabled={busy}>{busy ? "Đang lưu…" : "Lưu mặt hàng"}</button></div></form></section></div>}
+    {modal === "user" && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal-card"><div className="modal-head"><div><p className="eyebrow">QUẢN LÝ TRUY CẬP</p><h2>{editing ? "Cập nhật tài khoản" : "Tạo tài khoản mới"}</h2></div><button className="close-button" onClick={() => setModal(null)}><X size={19} /></button></div><form onSubmit={saveUser} className="form-stack"><label>Họ và tên<input name="full_name" required defaultValue={(editing as User | null)?.full_name} /></label><div className="form-grid"><label>Tài khoản<input name="username" required defaultValue={(editing as User | null)?.username} /></label><label>Số điện thoại<input name="phone" required defaultValue={(editing as User | null)?.phone} /></label></div><label>{editing ? "Mật khẩu mới (để trống nếu không đổi)" : "Mật khẩu"}<input name="password" type="password" required={!editing} minLength={8} autoComplete="new-password" placeholder={editing ? "Nhập để đặt lại mật khẩu" : "Tối thiểu 8 ký tự"} /></label><div className="form-grid"><label>Vai trò<select name="role" defaultValue={(editing as User | null)?.role ?? "employee"}><option value="employee">Nhân viên</option><option value="admin">Quản trị viên</option></select></label>{editing && <label>Trạng thái<select name="active" defaultValue={(editing as User | null)?.active ? "true" : "false"}><option value="true">Đang hoạt động</option><option value="false">Đã khóa</option></select></label>}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>Hủy</button><button className="primary-button" disabled={busy}>{busy ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo tài khoản"}</button></div></form></section></div>}
+    {modal === "category" && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal-card compact-modal"><div className="modal-head"><div><p className="eyebrow">PHÂN LOẠI TỒN KHO</p><h2>Thêm danh mục</h2></div><button className="close-button" onClick={() => setModal(null)}><X size={19} /></button></div><form onSubmit={saveCategory} className="form-stack"><label>Tên danh mục<input name="name" required placeholder="Ví dụ: Rau củ" /></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>Hủy</button><button className="primary-button" disabled={busy}>{busy ? "Đang lưu…" : "Thêm danh mục"}</button></div></form></section></div>}
+    {toast && <div className="toast-message">{toast}</div>}
+  </div>;
+}
