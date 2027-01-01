@@ -62,7 +62,10 @@ export function InventoryApp({ profile }: { profile: Profile }) {
     }).sort((a, b) => {
       if (!a.categories && b.categories) return 1;
       if (a.categories && !b.categories) return -1;
-      return (a.categories?.name ?? "").localeCompare(b.categories?.name ?? "", "vi") || a.name.localeCompare(b.name, "vi");
+      const categoryOrder = (a.categories?.name ?? "").localeCompare(b.categories?.name ?? "", "vi");
+      const aLow = Number(a.quantity) <= Number(a.minimum_quantity);
+      const bLow = Number(b.quantity) <= Number(b.minimum_quantity);
+      return categoryOrder || Number(bLow) - Number(aLow) || a.name.localeCompare(b.name, "vi");
     });
     const suffix = reportFilter === "low" ? "_sap_het" : reportFilter === "in-stock" ? "_du_hang" : "";
     let blob: Blob;
