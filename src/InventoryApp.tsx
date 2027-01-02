@@ -15,7 +15,7 @@ type User = { id: string; username: string; full_name: string; phone: string; ro
 type Log = { id: number; actor_name: string; actor_role: string; action: string; item_name: string | null; details: Record<string, unknown>; created_at: string };
 type View = "inventory" | "users" | "activity" | "expenses";
 const money = new Intl.NumberFormat("vi-VN");
-const actionNames: Record<string, string> = { item_created: "Thêm mặt hàng", item_updated: "Sửa thông tin mặt hàng", item_deleted: "Xóa mặt hàng", stock_updated: "Cập nhật tồn kho", category_created: "Tạo danh mục", category_updated: "Sửa danh mục", category_deleted: "Xóa danh mục", user_created: "Tạo tài khoản", user_updated: "Cập nhật tài khoản", user_disabled: "Khóa tài khoản" };
+const actionNames: Record<string, string> = { expense_created: "Thêm chi phí", item_created: "Thêm mặt hàng", item_updated: "Sửa thông tin mặt hàng", item_deleted: "Xóa mặt hàng", stock_updated: "Cập nhật tồn kho", category_created: "Tạo danh mục", category_updated: "Sửa danh mục", category_deleted: "Xóa danh mục", user_created: "Tạo tài khoản", user_updated: "Cập nhật tài khoản", user_disabled: "Khóa tài khoản" };
 
 
 function logDetails(log: Log): string[] {
@@ -24,7 +24,16 @@ function logDetails(log: Log): string[] {
     value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const text = (value: unknown): string => typeof value === "string" ? value.trim() : "";
   const lines: string[] = [];
-  if (log.action.startsWith("user_")) {
+  if (log.action === "expense_created") {
+    const category = text(details.category_name), item = text(details.item_name), unit = text(details.unit);
+    if (category) lines.push(`Danh mục: ${category}`);
+    if (item) lines.push(`Mục chi: ${item}`);
+    if (details.quantity != null && details.unit_price != null && details.amount != null) lines.push(`${money.format(Number(details.quantity))}${unit ? ` ${unit}` : ""} × ${money.format(Number(details.unit_price))} ₫ = ${money.format(Number(details.amount))} ₫`);
+    if (details.stock_before != null && details.stock_after != null) lines.push(`Tồn kho: ${money.format(Number(details.stock_before))} → ${money.format(Number(details.stock_after))}${unit ? ` ${unit}` : ""}`);
+    const date = text(details.expense_date);
+    if (date) lines.push(`Ngày chi: ${date.split("-").reverse().join("/")}`);
+    if (details.payment_method === "cash" || details.payment_method === "transfer") lines.push(`Phương thức: ${details.payment_method === "cash" ? "Tiền mặt" : "Chuyển khoản"}`);
+  } else if (log.action.startsWith("user_")) {
     const target = log.action === "user_created" ? details : record(details.after ?? details.before);
     const name = text(target.full_name), username = text(target.username);
     const role = target.role === "admin" ? "Quản lý" : target.role === "employee" ? "Nhân viên" : "";
