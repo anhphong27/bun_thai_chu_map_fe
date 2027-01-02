@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiFetch } from './api';
-import { CirclePlus, SlidersHorizontal, ReceiptText, Pencil, Trash2, ChevronRight, LoaderCircle, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, CirclePlus, SlidersHorizontal, ReceiptText, Pencil, Trash2, ChevronRight, LoaderCircle, X } from 'lucide-react';
 
 type Category = { id: string; name: string };
 type Subcategory = { id: string; category_id: string; name: string };
@@ -21,6 +21,7 @@ const colors = ['#f5a623', '#e65b62', '#31b99a', '#9170d8', '#4c8fca', '#df8c48'
 export function Expenses() {
  const [categories, setCategories] = useState<Category[]>([]), [subcategories, setSubcategories] = useState<Subcategory[]>([]), [expenses, setExpenses] = useState<Expense[]>([]);
  const [start, setStart] = useState(today), [end, setEnd] = useState(today);
+ const [showDateFilters, setShowDateFilters] = useState(false);
  const [expanded, setExpanded] = useState('');
  const [editing, setEditing] = useState<Expense | null>(null), [showForm, setShowForm] = useState(false), [showCategories, setShowCategories] = useState(false);
  const [categoryEditor, setCategoryEditor] = useState<CategoryEditor | null>(null);
@@ -66,7 +67,9 @@ export function Expenses() {
  return <>
   <div className="page-heading expense-heading"><div className="expense-heading-main"><h1>Chi phí</h1><button className="secondary-button expense-categories-button" onClick={() => setShowCategories(true)}><SlidersHorizontal size={16} />Danh mục</button></div><div className="toolbar-actions"><button className="primary-button expense-add-button" onClick={() => openExpense(null)}><CirclePlus size={18} />Thêm chi phí</button></div></div>
   {error && <div className="expense-error" role="alert">{error}</div>}
-  <div className="expense-filters"><div className="expense-filter-title">Thời gian</div><div className="toolbar-actions expense-periods"><button className="secondary-button" aria-pressed={start === currentDay && end === currentDay} onClick={() => period('day')}>Hôm nay</button><button className="secondary-button" aria-pressed={start === monthStart && end === monthEnd} onClick={() => period('month')}>Tháng này</button></div><label>Từ ngày <input type="date" value={start} max={end} onChange={e => setStart(e.target.value)} /></label><label>Đến ngày <input type="date" value={end} min={start} onChange={e => setEnd(e.target.value)} /></label></div>
+  <div className="expense-date-filter"><button type="button" className="secondary-button expense-date-toggle" aria-expanded={showDateFilters} aria-controls="expense-date-filters" onClick={() => setShowDateFilters(value => !value)}><CalendarDays size={16} />Chọn ngày<ChevronDown size={16} /></button>
+   {showDateFilters && <div className="expense-filters" id="expense-date-filters"><div className="expense-filter-title">Thời gian</div><div className="toolbar-actions expense-periods"><button className="secondary-button" aria-pressed={start === currentDay && end === currentDay} onClick={() => period('day')}>Hôm nay</button><button className="secondary-button" aria-pressed={start === monthStart && end === monthEnd} onClick={() => period('month')}>Tháng này</button></div><label>Từ ngày <input type="date" value={start} max={end} onChange={e => setStart(e.target.value)} /></label><label>Đến ngày <input type="date" value={end} min={start} onChange={e => setEnd(e.target.value)} /></label></div>}
+  </div>
   {loading || (!loadError && loadedRange !== `${start}|${end}`) ? <div className="expense-loading" role="status"><LoaderCircle size={26} aria-hidden="true" /><span>Đang tải chi phí…</span></div> : loadError ? <button className="secondary-button" onClick={reload}>Thử tải lại</button> : <>
    <section className="expense-summary-card" aria-label="Tổng quan chi phí">
     <div className="expense-summary-chart" role="img" aria-label={total > 0 ? 'Biểu đồ tỷ trọng chi phí theo danh mục' : 'Chưa có dữ liệu chi phí'} style={{ background: total > 0 ? `conic-gradient(${gradient})` : 'var(--line)' }}><div><b>{summary.length}</b><span>danh mục</span></div></div>
