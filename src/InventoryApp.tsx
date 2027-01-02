@@ -81,6 +81,8 @@ export function InventoryApp({ profile }: { profile: Profile }) {
   const [query, setQuery] = useState(""); const [categoryFilter, setCategoryFilter] = useState("all"); const [modal, setModal] = useState<"item" | "user" | "category" | "report" | null>(null); const [editing, setEditing] = useState<Item | User | null>(null); const [toast, setToast] = useState(""); const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [inventoryStatus, setInventoryStatus] = useState<"loading" | "ready" | "error">(admin ? "loading" : "ready");
+  const [inventoryRevision, setInventoryRevision] = useState(0);
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -107,10 +109,10 @@ export function InventoryApp({ profile }: { profile: Profile }) {
     void apiFetch("/api/items", { cache: "no-store" }).then(async response => {
       if (!response.ok) throw new Error("Failed to refresh inventory");
       const updatedItems = await response.json();
-      if (!cancelled) setItems(updatedItems);
-    }).catch(() => { if (!cancelled) setToast("Không thể cập nhật danh sách mặt hàng."); });
+      if (!cancelled) { setItems(updatedItems); setInventoryStatus("ready"); }
+    }).catch(() => { if (!cancelled) setInventoryStatus("error"); });
     return () => { cancelled = true; };
-  }, [admin, view]);
+  }, [admin, view, inventoryRevision]);
   useEffect(() => {
     if (!admin || view !== "activity") return;
     let cancelled = false;
@@ -258,7 +260,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
       <div className="sidebar-brand"><span className="brand-mark small"><Soup size={21} /></span><div><b>Bún Thái</b><small>QUẢN LÝ CỬA HÀNG</small></div></div>
       <div className="nav-label">TỔNG QUAN</div>
       {admin && <button className={`nav-item ${view === "expenses" ? "active" : ""}`} onClick={() => setView("expenses")}><WalletCards size={17} />Chi phí</button>}
-      <button className={`nav-item ${view === "inventory" ? "active" : ""}`} onClick={() => setView("inventory")}><Boxes size={17} />Tồn kho{lowItems.length > 0 && <span className="nav-count">{lowItems.length}</span>}</button>
+      <button className={`nav-item ${view === "inventory" ? "active" : ""}`} onClick={() => { if (admin && view !== "inventory") setInventoryStatus("loading"); setView("inventory"); }}><Boxes size={17} />Tồn kho{(!admin || (view === "inventory" && inventoryStatus === "ready")) && lowItems.length > 0 && <span className="nav-count">{lowItems.length}</span>}</button>
       {admin && <><div className="nav-label nav-spaced">QUẢN TRỊ</div><button className={`nav-item ${view === "users" ? "active" : ""}`} onClick={() => setView("users")}><Users size={17} />Tài khoản</button><button className={`nav-item ${view === "activity" ? "active" : ""}`} onClick={() => setView("activity")}><Activity size={17} />Nhật ký hoạt động</button></>}
       <div className="sidebar-bottom"><div className="account-chip"><span className="avatar">{profile.full_name.slice(0, 1).toUpperCase()}</span><div className="account-copy"><b>{profile.full_name}</b><small>{admin ? "Quản lý" : "Nhân viên"}</small></div><ChevronDown size={15} /></div></div>
     </aside>
@@ -266,7 +268,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
       <header className="topbar"><div className="breadcrumb">Bún Thái <span>/</span> {view === "inventory" ? "Tồn kho" : view === "users" ? "Tài khoản" : view === "expenses" ? "Chi phí" : "Nhật ký hoạt động"}</div><div className="topbar-right"><ThemeToggle /><div className="top-status"><span className="status-dot" />Một chi nhánh</div><button className="top-logout" onClick={logout}><LogOut size={15} />Đăng xuất</button></div></header>
       <div className="page-wrap">
         {view === "expenses" && admin && <Expenses />}
-        {view === "inventory" && <>
+        {view === "inventory" && (inventoryStatus === "loading" ? <div className="inventory-load-state" role="status">Đang tải tồn kho…</div> : inventoryStatus === "error" ? <div className="inventory-load-state" role="alert"><p>Không thể tải tồn kho. Vui lòng kiểm tra kết nối.</p><button className="primary-button" onClick={() => { setInventoryStatus("loading"); setInventoryRevision(value => value + 1); }}>Thử lại</button></div> : <>
           <div className="page-heading"><div><h1>Quản lý tồn kho</h1></div><div className="toolbar-actions"><button className="secondary-button" onClick={() => setModal("report")}><Download size={16} />Xuất báo cáo</button>{admin && <button className="primary-button" onClick={() => openItem()}><CirclePlus size={17} />Thêm mặt hàng</button>}</div></div>
           {(lowItems.length > 0 || lowOnly) && <button type="button" className="warning-banner" aria-pressed={lowOnly} onClick={() => { setLowOnly(current => !current); setCategoryFilter("all"); setQuery(""); }}><AlertTriangle size={22} /><span><b>{lowItems.length} mặt hàng sắp hết</b><small>{lowOnly ? "Đang xem hàng sắp hết · Nhấn để xem tất cả" : "Nhấn để xem và cập nhật ngay"}</small></span></button>}
           <section className="summary-row">
@@ -278,7 +280,7 @@ export function InventoryApp({ profile }: { profile: Profile }) {
             <div className="mobile-item-list">{filtered.map(item => { const low = Number(item.quantity) <= Number(item.minimum_quantity); return <article className={`mobile-item-card ${low ? "needs-stock" : ""}`} key={item.id}><div className="mobile-item-heading"><div><span className="category-pill">{item.categories?.name ?? "Chưa phân loại"}</span><h3>{item.name}</h3></div><div className="mobile-item-status">{low && <span className="mobile-low-badge"><AlertTriangle size={13} />Sắp hết</span>}<label className="stock-check"><input type="checkbox" checked={checkedItems.has(item.id)} onChange={() => toggleCheckedItem(item.id)} aria-label={`Đã kiểm kho ${item.name}`} /><span>Đã kiểm</span></label></div></div><div className="mobile-item-stats"><div><span>Tồn hiện tại</span><b className={low ? "quantity-low" : ""}>{money.format(Number(item.quantity))} <small>{item.unit}</small></b></div><div><span>Nhập thêm</span><b>{money.format(Number(item.additional_quantity ?? 0))} <small>{item.unit}</small></b></div></div><p className="mobile-item-note">Đơn giá: {item.unit_price == null ? "Chưa có" : `${money.format(Number(item.unit_price))} ₫ / ${item.unit}`}</p>{item.notes && <p className="mobile-item-note">{item.notes}</p>}<div className="mobile-item-actions"><button className="secondary-button" onClick={() => openItem(item)}><Pencil size={15} />Cập nhật</button>{admin && <button className="mobile-delete" onClick={() => removeItem(item)}><Trash2 size={15} />Xóa</button>}</div></article>; })}{filtered.length === 0 && <div className="mobile-empty">Chưa có mặt hàng phù hợp.</div>}</div>
             <div className="table-scroll"><table><thead><tr><th>MẶT HÀNG</th><th>DANH MỤC</th><th>TỒN HIỆN TẠI</th><th>NGƯỠNG CẢNH BÁO</th><th>NHẬP THÊM</th><th>ĐƠN GIÁ</th><th>GHI CHÚ</th><th>KIỂM KHO</th><th /></tr></thead><tbody>{filtered.map(item => { const low = Number(item.quantity) <= Number(item.minimum_quantity); return <tr key={item.id}><td data-label="Mặt hàng"><b className="item-name">{item.name}</b></td><td data-label="Danh mục"><span className="category-pill">{item.categories?.name ?? "Chưa phân loại"}</span></td><td data-label="Tồn hiện tại"><span className={`quantity ${low ? "quantity-low" : ""}`}>{money.format(Number(item.quantity))} <small>{item.unit}</small></span>{low && <span className="low-label">Sắp hết</span>}</td><td data-label="Ngưỡng cảnh báo">{money.format(Number(item.minimum_quantity))} <span className="unit-muted">{item.unit}</span></td><td data-label="Nhập thêm">{money.format(Number(item.additional_quantity ?? 0))} <span className="unit-muted">{item.unit}</span></td><td data-label="Đơn giá">{item.unit_price == null ? "—" : `${money.format(Number(item.unit_price))} ₫ / ${item.unit}`}</td><td data-label="Ghi chú" className="notes-cell">{item.notes || "—"}</td><td data-label="Kiểm kho"><label className="stock-check"><input type="checkbox" checked={checkedItems.has(item.id)} onChange={() => toggleCheckedItem(item.id)} aria-label={`Đã kiểm kho ${item.name}`} /><span>Đã kiểm</span></label></td><td data-label="Thao tác"><div className="row-actions"><button title="Cập nhật" aria-label={`Cập nhật ${item.name}`} onClick={() => openItem(item)}><Pencil size={15} /></button>{admin && <button title="Xóa" aria-label={`Xóa ${item.name}`} className="danger-icon" onClick={() => removeItem(item)}><Trash2 size={15} /></button>}</div></td></tr>; })}{filtered.length === 0 && <tr><td colSpan={9} className="empty-cell">Chưa có mặt hàng phù hợp.</td></tr>}</tbody></table></div>
           </section>
-        </>}
+        </>)}
         {view === "users" && admin && <>
           <div className="page-heading users-page-heading"><div><h1>Tài khoản nhân viên</h1></div><button className="primary-button" onClick={() => { setEditing(null); setModal("user"); }}><CirclePlus size={17} />Tạo tài khoản</button></div>
           <section className="data-panel">
